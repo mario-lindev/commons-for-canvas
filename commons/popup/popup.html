@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Commons</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="../options/ui.css">
+</head>
+<body class="popup">
+  <header class="popup__head">
+    <span class="mark"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <strong>Commons</strong>
+    <small>All features free</small>
+  </header>
+  <div class="popup__body">
+    <div id="site" class="site" role="status"></div>
+    <section class="card" id="quick" aria-label="Quick settings"></section>
+    <div class="popup__foot">
+      <button type="button" class="btn ghost" id="ics">Export due dates</button>
+      <button type="button" class="btn" id="all">All settings</button>
+    </div>
+  </div>
+  <script src="../lib/settings.js"></script>
+  <script src="../lib/themes.js"></script>
+  <script src="../lib/connect.js"></script>
+  <script src="../options/schema.js"></script>
+  <script src="../options/render.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

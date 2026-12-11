@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commons settings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="page">
+  <nav class="rail" aria-label="Settings sections">
+    <a class="brand" href="#appearance">
+      <span class="mark"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span>Commons</span>
+    </a>
+    <ul id="nav"></ul>
+    <div class="rail__foot">
+      <p><strong>Every feature is free.</strong> No account, no paywall, no tracking. Your data stays in your browser.</p>
+    </div>
+  </nav>
+  <main id="main" tabindex="-1">
+    <header class="page__head">
+      <h1 id="title"></h1>
+      <p id="intro"></p>
+    </header>
+    <div id="groups"></div>
+  </main>
+  <script src="../lib/settings.js"></script>
+  <script src="../lib/themes.js"></script>
+  <script src="../lib/connect.js"></script>
+  <script src="schema.js"></script>
+  <script src="render.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+name: Build extension zip
+
+# Every push to main that touches the extension rebuilds the zip and replaces the "latest" release,
+# so this link always serves the newest build:
+#   https://github.com/<owner>/<repo>/releases/latest/download/Commons-for-Canvas.zip
+on:
+  push:
+    branches: [main]
+    paths: ["commons/**", "scripts/build-zip.sh", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the extension loads
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('commons/manifest.json','utf8'))"
+          find commons -name '*.js' -not -path '*/vendor/*' -print0 | xargs -0 -n1 node --check
+
+      - name: Build zip
+        run: ./scripts/build-zip.sh
+
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./commons/manifest.json').version")
+          SHORT=${GITHUB_SHA::7}
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/Commons-for-Canvas.zip "dist/Commons-for-Canvas-v${VERSION}.zip" \
+            --target "$GITHUB_SHA" --latest \
+            --title "Commons for Canvas v${VERSION} (build ${SHORT})" \
+            --notes "Built automatically from ${SHORT} on $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          **Install:** download **Commons-for-Canvas.zip**, unzip it, open \`chrome://extensions\`, turn on Developer mode, click **Load unpacked** and pick the unzipped folder.
+
+          **Update:** replace the folder's contents with the new zip's, then press ↻ on the extension's card in \`chrome://extensions\`."

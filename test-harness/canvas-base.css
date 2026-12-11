@@ -1,0 +1,24 @@
+/* Rough stand-in for Canvas's own layout so the harness looks Canvas-like. */
+body { margin: 0; font-family: "Lato Extended", Lato, "Helvetica Neue", Arial, sans-serif; color: #2d3b45; background: #fff; }
+.ic-app-header { position: fixed; left: 0; top: 0; bottom: 0; width: 84px; background: #394b58; }
+.ic-app-header__logomark-container { height: 84px; display: grid; place-items: center; color: #fff; background: #2c3a45; }
+.ic-app-header__logomark { color: #fff; font-size: 12px; }
+.ic-app-header__menu-list { list-style: none; margin: 0; padding: 0; }
+.ic-app-header__menu-list-link { display: grid; justify-items: center; padding: 10px 0; color: #fff; text-decoration: none; font-size: 12px; }
+.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link { background: #fff; color: #394b58; }
+.ic-Layout-wrapper { margin-left: 84px; }
+#main { display: flex; max-width: 1366px; }
+#not_right_side { flex: 1; padding: 24px 36px; }
+#right-side-wrapper { width: 300px; padding: 24px 24px 24px 0; }
+.ic-Dashboard-header__title { font-size: 28px; font-weight: 300; border-bottom: 1px solid #c7cdd1; padding-bottom: 12px; }
+.ic-DashboardCard__box { display: flex; flex-wrap: wrap; }
+.ic-DashboardCard { width: 262px; margin: 0 26px 26px 0; box-shadow: 0 2px 5px rgba(0,0,0,.3); border-radius: 4px; background: #fff; overflow: hidden; }
+.ic-DashboardCard__link { text-decoration: none; color: inherit; display: block; }
+.ic-DashboardCard__header_image { height: 146px; background: #ddd; }
+.ic-DashboardCard__header_hero { height: 146px; opacity: .9; }
+.ic-DashboardCard__header_content { padding: 12px 16px; }
+.ic-DashboardCard__header-title { font-size: 16px; margin: 0; }
+.ic-DashboardCard__header-subtitle, .ic-DashboardCard__header-term { font-size: 13px; color: #6b7780; }
+.ic-DashboardCard__action-container { display: flex; gap: 24px; padding: 8px 16px 12px; }
+.Sidebar__TodoListContainer h2, .events_list h2, .recent_feedback h2 { font-size: 16px; border-bottom: 1px solid #c7cdd1; padding-bottom: 6px; }
+a { color: #0374b5; }

@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "Commons for Canvas",
+  "short_name": "Commons",
+  "version": "2.0.0",
+  "description": "A full Commons workspace over Canvas: overview, tasks, calendar, grades with what-if and goals, notes, 13 themes. Every feature free.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Commons for Canvas",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_page": "options/options.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "alarms",
+    "notifications",
+    "activeTab"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.instructure.com/*"
+      ],
+      "js": [
+        "lib/settings.js",
+        "lib/themes.js",
+        "lib/canvas-api.js",
+        "content/core.js",
+        "content/features/appearance.js",
+        "content/features/cards.js",
+        "content/features/sidebar.js",
+        "content/features/grades.js",
+        "content/features/misc.js",
+        "lib/vendor/gsap.min.js",
+        "content/shell/ui.js",
+        "content/shell/store.js",
+        "content/shell/styles.js",
+        "content/shell/views.js",
+        "content/shell/shell.js",
+        "content/main.js"
+      ],
+      "css": [
+        "content/content.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/icon48.png"
+      ],
+      "matches": [
+        "https://*/*"
+      ]
+    }
+  ]
+}
