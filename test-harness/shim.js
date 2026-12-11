@@ -17,12 +17,12 @@
   const now = Date.now(), H = 3600e3, D = 864e5;
   const at = (ms) => new Date(now + ms).toISOString();
   const courses = [
-    { id: "101", name: "ACCELERATED ALGEBRA 2 - 004114 - Guo - SM1", course_code: "ACCELERATED ALGEBRA 2 - 004114 - Guo - SM1", enrollments: [{ type: "student", computed_current_score: 94.2, computed_current_grade: "A" }] },
-    { id: "102", name: "Biology (H) P4 Sem1 2026-27", course_code: "Biology (H) P4 Sem1 2026-27", enrollments: [{ type: "student", computed_current_score: 88.5, computed_current_grade: null }] },
-    { id: "103", name: "Introduction to Ethnic Studies - 006150 - Gillis - Period 2 & 6", course_code: "Introduction to Ethnic Studies - 006150 - Gillis", enrollments: [{ type: "student", computed_current_score: 96.8, computed_current_grade: "A" }] },
-    { id: "104", name: "Clase 3 Español 3 SM1 2026", course_code: "SPANISH 3 - 002572 - Gutierrez", enrollments: [{ type: "student", computed_current_score: 79.1, computed_current_grade: "C+" }] },
-    { id: "105", name: "LELAND HIGH - ASB Student Activities '26-27", course_code: "LELAND HIGH - ASB Student Activities '26-27", enrollments: [{ type: "student" }] },
-    { id: "106", name: "PE - Ray - Periods 1,3,5,2,4 - SM1", course_code: "PE COURSE 1 - 005042 - Ray", enrollments: [{ type: "student", computed_current_score: 94.2, computed_current_grade: "A" }] },
+    { id: "101", name: "ACCELERATED ALGEBRA 2 - 004114 - Guo - SM1", course_code: "ACCELERATED ALGEBRA 2 - 004114 - Guo - SM1", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student", computed_current_score: 94.2, computed_current_grade: "A" }] },
+    { id: "102", name: "Biology (H) P4 Sem1 2026-27", course_code: "Biology (H) P4 Sem1 2026-27", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student", computed_current_score: 88.5, computed_current_grade: null }] },
+    { id: "103", name: "Introduction to Ethnic Studies - 006150 - Gillis - Period 2 & 6", course_code: "Introduction to Ethnic Studies - 006150 - Gillis", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student", computed_current_score: 96.8, computed_current_grade: "A" }] },
+    { id: "104", name: "Clase 3 Español 3 SM1 2026", course_code: "SPANISH 3 - 002572 - Gutierrez", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student", computed_current_score: 79.1, computed_current_grade: "C+" }] },
+    { id: "105", name: "LELAND HIGH - ASB Student Activities '26-27", course_code: "LELAND HIGH - ASB Student Activities '26-27", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student" }] },
+    { id: "106", name: "PE - Ray - Periods 1,3,5,2,4 - SM1", course_code: "PE COURSE 1 - 005042 - Ray", term: { id: 9, name: "2026/2027 SM1", end_at: "2027-01-29T08:00:00Z" }, enrollments: [{ type: "student", computed_current_score: 94.2, computed_current_grade: "A" }] },
   ];
   const p = (id, cid, title, ms, extra = {}) => ({ plannable_id: id, plannable_type: "assignment", course_id: cid, context_name: courses.find((c) => c.id === cid).name, plannable_date: at(ms), html_url: `/courses/${cid}/assignments/${id}`, plannable: { title, points_possible: 20, details: "<p>Read chapters 4 and 5 and write a one-page reflection connecting both to this week's lecture.</p>" }, submissions: { submitted: false }, ...extra });
   const planner = [

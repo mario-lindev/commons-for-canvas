@@ -230,7 +230,9 @@
 
     const build = {
       todo: () => h("section", { class: "hs-todo", "aria-label": "To-do" }, tabs, s.status === "loading" ? skeletonRows() : list, state.tab !== "done" ? [addBtn, addForm] : null),
-      progress: () => progressCard(ctx, state, all),
+      progress: () => weekPlan(ctx, state, all),
+      quicknote: () => quickNoteCard(ctx),
+      gpatrend: () => gpaTrendCard(ctx),
       calendar: () => miniCalendar(state, all),
       grades: () => graded.length ? h("section", { class: "card", "aria-label": "Grades" },
         h("div", { class: "card__head" }, h("h3", {}, "Grades"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades") }, "All grades", K.icon("chevron", 14))),
@@ -301,7 +303,7 @@
   };
 
   // ---------------- home sections ----------------
-  const SECTION_NAMES = { todo: "To-do", progress: "Progress", calendar: "Calendar", grades: "Grades", announcements: "Announcements", focus: "Focus timer", notes: "Recent notes" };
+  const SECTION_NAMES = { todo: "To-do", progress: "This week", calendar: "Calendar", grades: "Grades", announcements: "Announcements", quicknote: "Quick note", gpatrend: "GPA trend", focus: "Focus timer", notes: "Recent notes" };
   function homeLayout() {
     const raw = S().homeLayout || CommonsSettings.DEFAULTS.homeLayout;
     const seen = new Set();
@@ -340,76 +342,89 @@
     });
   }
 
-  // Progress rings: one ring per class, filled by how much of this day / week / month is done.
-  function rangeOf(range, off) {
-    const d = K.startOfDay(new Date());
-    const f = (x) => x.toLocaleDateString([], { month: "short", day: "numeric" });
-    if (range === "day") {
-      const a = new Date(d); a.setDate(a.getDate() + off);
-      const b = new Date(a); b.setDate(b.getDate() + 1);
-      return [a, b, off === 0 ? "Today" : off === 1 ? "Tomorrow" : off === -1 ? "Yesterday" : a.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })];
-    }
-    if (range === "month") {
-      const a = new Date(d.getFullYear(), d.getMonth() + off, 1);
-      const b = new Date(a.getFullYear(), a.getMonth() + 1, 1);
-      return [a, b, a.toLocaleDateString([], { month: "long", ...(a.getFullYear() !== d.getFullYear() ? { year: "numeric" } : {}) })];
-    }
-    const a = new Date(d); a.setDate(a.getDate() - a.getDay() + off * 7);
-    const b = new Date(a); b.setDate(b.getDate() + 7);
-    return [a, b, off === 0 ? "This week" : off === 1 ? "Next week" : off === -1 ? "Last week" : `${f(a)} – ${f(new Date(b - 1))}`];
-  }
-  const ringAnimated = new Set();
-  function ringsSvg(data, size, animateKey) {
-    const sw = data.length > 6 ? 7 : data.length > 4 ? 9 : 11, gap = data.length > 6 ? 3 : 4, c = size / 2;
-    const parts = [], arcs = [];
-    data.forEach((d, i) => {
-      const r = c - sw / 2 - i * (sw + gap);
-      if (r < sw * 1.5 + 34) return;
-      const len = 2 * Math.PI * r, p = d.total ? d.done / d.total : 0;
-      parts.push(K.svg("circle", { cx: c, cy: c, r, fill: "none", "stroke-width": sw, style: `stroke:${d.color};opacity:.2` }));
-      if (p > 0) {
-        const arc = K.svg("circle", { cx: c, cy: c, r, fill: "none", "stroke-width": sw, "stroke-linecap": p < 1 ? "round" : "butt", style: `stroke:${d.color}`,
-          "stroke-dasharray": `${len * p} ${len}`, transform: `rotate(-90 ${c} ${c})` });
-        arcs.push([arc, len]); parts.push(arc);
-      }
-    });
-    const el = K.svg("svg", { viewBox: `0 0 ${size} ${size}`, class: "rings__svg", "aria-hidden": "true" }, parts);
-    const g = window.gsap;
-    if (g && !ringAnimated.has(animateKey) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      ringAnimated.add(animateKey);
-      arcs.forEach(([arc, len], i) => g.from(arc, { attr: { "stroke-dasharray": `0 ${len}` }, duration: 0.9, delay: i * 0.05, ease: "power3.out" }));
-    }
-    return el;
-  }
-  function progressCard(ctx, state, all) {
+  // This week: a day strip that shows how heavy each day is, and that day's work underneath to check off.
+  function weekPlan(ctx, state, all) {
     const s = st();
-    const cfg = S();
-    const range = cfg.progressRange || "week";
-    const off = state.pOff || 0;
-    const [a, b, label] = rangeOf(range, off);
-    const inRange = all.filter((t) => t.due && new Date(t.due) >= a && new Date(t.due) < b);
-    const by = new Map();
-    for (const t of inRange) { const e = by.get(t.courseId) || { done: 0, total: 0 }; e.total++; if (t.done) e.done++; by.set(t.courseId, e); }
-    const order = visibleCourses().map((c) => String(c.id));
-    const rank = (id) => { const i = order.indexOf(String(id)); return i < 0 ? 999 : i; };
-    const data = [...by].sort((x, y) => rank(x[0]) - rank(y[0])).map(([id, e]) => ({ id, name: id ? s.short(id) : "My tasks", color: id ? s.color(id) : "var(--c-muted)", ...e }));
-    const done = data.reduce((n, d) => n + d.done, 0), total = data.reduce((n, d) => n + d.total, 0);
-    const pct = total ? Math.round((done / total) * 100) : 0;
+    const today = K.startOfDay(new Date());
+    const off = state.wOff || 0;
+    const start = new Date(today); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + off * 7); // Monday
+    const days = [...Array(7)].map((_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; });
+    const end = new Date(days[6]); end.setDate(end.getDate() + 1);
+    const inWeek = all.filter((t) => t.due && new Date(t.due) >= start && new Date(t.due) < end);
+    const dayOf = (t) => Math.floor((K.startOfDay(t.due) - start) / 864e5);
+    const perDay = days.map((_, i) => inWeek.filter((t) => dayOf(t) === i).sort((a, b) => new Date(a.due) - new Date(b.due)));
+    const todayIdx = days.findIndex((d) => +d === +today);
+    let sel = state.wDay ?? (todayIdx >= 0 ? todayIdx : perDay.findIndex((d) => d.length) );
+    if (sel < 0) sel = 0;
+    const done = inWeek.filter((t) => t.done).length, total = inWeek.length;
+    const openCounts = perDay.map((d) => d.filter((t) => !t.done).length);
+    const busiest = Math.max(...openCounts);
+    const fmt = (d) => d.toLocaleDateString([], { month: "short", day: "numeric" });
     const set = (patch) => { Object.assign(state, patch); ctx.render(); };
-    const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Range" }, ...[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) =>
-      h("button", { type: "button", role: "radio", "aria-checked": String(range === k), onclick: () => { state.pOff = 0; Commons.save({ progressRange: k }); } }, l)));
-    return h("section", { class: "card prog", "aria-label": "Progress" },
-      h("div", { class: "card__head" }, h("h3", {}, "Progress"), seg),
-      h("div", { class: "prog__nav" },
-        h("button", { class: "iconbtn", type: "button", "aria-label": `Previous ${range}`, onclick: () => set({ pOff: off - 1 }) }, K.icon("left", 15)),
-        h("button", { class: "prog__label", type: "button", title: "Back to now", onclick: () => set({ pOff: 0 }) }, label),
-        h("button", { class: "iconbtn", type: "button", "aria-label": `Next ${range}`, onclick: () => set({ pOff: off + 1 }) }, K.icon("chevron", 15))),
-      h("div", { class: "prog__ring" },
-        ringsSvg(total ? data : [{ color: "var(--c-line)", done: 0, total: 0 }], 200, `${range}${off}${done}/${total}`),
-        h("div", { class: "prog__center" },
-          total ? [h("strong", {}, `${pct}%`), h("span", {}, `${done} of ${total} done`)] : [h("strong", { class: "none" }, "Free"), h("span", {}, `Nothing due ${range === "day" ? label.toLowerCase() : "in this " + range}`)])),
-      data.length ? h("ul", { class: "prog__legend" }, ...data.map((d) =>
-        h("li", { title: `${d.name}: ${d.done} of ${d.total} done` }, h("span", { class: "cdot", style: { "--dot": d.color } }), h("span", { class: "prog__name" }, d.name), h("em", {}, `${d.done}/${d.total}`)))) : null);
+
+    const strip = h("div", { class: "wk__days", role: "tablist", "aria-label": "Days" }, ...days.map((d, i) => {
+      const list = perDay[i];
+      const heavy = openCounts[i] >= 3;
+      return h("button", { type: "button", role: "tab", class: `wk__day${i === todayIdx ? " today" : ""}${heavy ? " heavy" : ""}${d < today ? " past" : ""}`, "aria-selected": String(i === sel),
+        "aria-label": `${d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}: ${openCounts[i]} open, ${list.length - openCounts[i]} done`, onclick: () => set({ wDay: i }) },
+        h("span", { class: "wk__dow" }, d.toLocaleDateString([], { weekday: "narrow" })),
+        h("span", { class: "wk__num" }, String(d.getDate())),
+        h("span", { class: "wk__load", "aria-hidden": "true" }, ...list.slice(0, 5).map((t) => h("i", { class: t.done ? "done" : "", style: { "--dot": t.courseId ? s.color(t.courseId) : "var(--c-muted)" } }))));
+    }));
+
+    const items = perDay[sel] || [];
+    const row = (t) => {
+      const btn = h("button", { class: "check", type: "button", role: "checkbox", "aria-checked": String(!!t.done), "aria-label": `${t.title}: mark ${t.done ? "not done" : "done"}` }, checkMark());
+      const li = h("li", { class: `wk__item${t.done ? " done" : ""}` }, btn,
+        h(t.url ? "a" : "span", { class: "wk__title", ...(t.url ? { href: t.url } : {}) }, t.title),
+        h("span", { class: "wk__meta" }, t.courseId ? dot(t.courseId) : null, h("span", {}, t.courseId ? s.short(t.courseId) : "My task"), h("span", { class: "sep" }, "·"), K.time(t.due)));
+      btn.addEventListener("click", () => {
+        const now = !t.done;
+        btn.setAttribute("aria-checked", String(now)); li.classList.toggle("done", now);
+        window.gsap?.fromTo(btn, { scale: 0.75 }, { scale: 1, duration: 0.35, ease: "back.out(3)" });
+        s.setDone(t, now).then(() => ctx.render()).catch(() => {});
+      });
+      return li;
+    };
+    const dayName = sel === todayIdx ? "Today" : days[sel].toLocaleDateString([], { weekday: "long" });
+    const left = openCounts.reduce((a, b) => a + b, 0);
+    const busyIdx = busiest >= 2 ? openCounts.indexOf(busiest) : -1;
+
+    return h("section", { class: "card wk", "aria-label": "This week" },
+      h("div", { class: "card__head" },
+        h("h3", {}, off === 0 ? "This week" : off === 1 ? "Next week" : off === -1 ? "Last week" : `Week of ${fmt(start)}`),
+        h("span", { class: "wk__nav" },
+          h("button", { class: "iconbtn", type: "button", "aria-label": "Previous week", onclick: () => set({ wOff: off - 1, wDay: null }) }, K.icon("left", 15)),
+          off ? h("button", { class: "linkbtn", type: "button", onclick: () => set({ wOff: 0, wDay: null }) }, "Today") : null,
+          h("button", { class: "iconbtn", type: "button", "aria-label": "Next week", onclick: () => set({ wOff: off + 1, wDay: null }) }, K.icon("chevron", 15)))),
+      strip,
+      h("div", { class: "wk__list" },
+        h("div", { class: "wk__label" }, h("strong", {}, dayName), h("span", {}, items.length ? `${items.filter((t) => !t.done).length} left` : "")),
+        items.length ? h("ul", {}, ...items.map(row)) : h("p", { class: "wk__empty" }, sel < todayIdx && off === 0 ? "Nothing was due." : "Nothing due. A good day to get ahead.")),
+      h("div", { class: "wk__foot" },
+        h("div", { class: "wk__bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(total), "aria-valuenow": String(done), "aria-label": "Done this week" }, h("i", { style: { width: total ? `${(done / total) * 100}%` : "0" } })),
+        h("span", {}, total ? `${done} of ${total} done` : "Nothing due this week",
+          left && busyIdx >= 0 ? h("span", { class: "muted" }, ` · busiest ${days[busyIdx].toLocaleDateString([], { weekday: "short" })}`) : null)));
+  }
+
+  // Quick note: a scratchpad that saves as you type; keep it as a real note when it's worth it.
+  function quickNoteCard(ctx) {
+    const ta = h("textarea", { class: "qn__text", placeholder: "Write a quick note…", "aria-label": "Quick note", rows: 5 });
+    ta.value = S().quickNote || "";
+    const status = h("span", { class: "muted small" });
+    let t;
+    ta.addEventListener("input", () => { clearTimeout(t); status.textContent = ""; t = setTimeout(() => Commons.save({ quickNote: ta.value }).then(() => { status.textContent = "Saved"; }), 400); });
+    const keep = () => {
+      const body = ta.value.trim();
+      if (!body) return ta.focus();
+      const first = body.split("\n")[0].slice(0, 60);
+      const note = { id: `n${Date.now().toString(36)}`, title: first, body, courseId: "", updated: Date.now() };
+      Commons.save({ notesList: [note, ...(S().notesList || [])], quickNote: "" }).then(() => { ta.value = ""; ctx.toast("Saved to Notes", { label: "Open", run: () => ctx.go("notes") }); });
+    };
+    return h("section", { class: "card qn", "aria-label": "Quick note" },
+      h("div", { class: "card__head" }, h("h3", {}, K.icon("notes", 15), "Quick note"), status),
+      h("div", { class: "card__body" }, ta,
+        h("div", { class: "qn__foot" }, h("button", { class: "linkbtn", type: "button", onclick: keep }, K.icon("plus", 13), "Keep in Notes"))));
   }
 
   function focusCard(ctx) {
@@ -548,19 +563,44 @@
     const rows = gpaRows();
     const stats = h("div", { class: "stat-row" });
     const paintStats = () => {
-      const r = window.CommonsGrades.computeGpa(rows, S());
+      const r = window.CommonsGrades.computeGpa(rows, { ...S(), gpaPrior: {} });
+      const g = gpaSummary();
       const f = (n) => (n == null ? "—" : n.toFixed(2));
       stats.replaceChildren(
-        h("div", { class: "stat" }, h("span", {}, "Unweighted"), h("strong", {}, f(r.term))),
+        h("div", { class: "stat" }, h("span", {}, "This term"), h("strong", {}, f(r.term))),
         h("div", { class: "stat" }, h("span", {}, "Weighted"), h("strong", {}, f(r.weighted))),
-        h("div", { class: "stat" }, h("span", {}, "Cumulative"), h("strong", {}, f(r.cumulative))));
+        h("div", { class: "stat" }, h("span", {}, "Cumulative"), h("strong", {}, f(g.cumulative))));
     };
     paintStats();
-    const prior = cfg.gpaPrior || { gpa: 0, credits: 0 };
-    const pg = h("input", { class: "input", type: "number", min: 0, max: 5, step: 0.01, value: prior.gpa, style: { width: "80px" }, "aria-label": "GPA before this term" });
-    const pc = h("input", { class: "input", type: "number", min: 0, step: 1, value: prior.credits, style: { width: "80px" }, "aria-label": "Credits before this term" });
-    const savePrior = () => Commons.save({ gpaPrior: { gpa: Number(pg.value) || 0, credits: Number(pc.value) || 0 } }).then(paintStats);
-    pg.addEventListener("change", savePrior); pc.addEventListener("change", savePrior);
+    const termsBox = h("div", { class: "terms" });
+    const paintTerms = () => {
+      const terms = gpaSummary().terms;
+      const save = (next) => Commons.save({ gpaTerms: next }).then(() => { paintTerms(); paintStats(); });
+      termsBox.replaceChildren(
+        h("table", { class: "table" },
+          h("thead", {}, h("tr", {}, h("th", {}, "Term"), h("th", {}, "GPA"), h("th", {}, "Credits"), h("th", {}, ""))),
+          h("tbody", {}, ...terms.map((t, i) => {
+            const live = t.auto && !t.final;
+            const inp = (key, attrs) => {
+              const el = h("input", { class: "input", value: t[key] ?? "", ...attrs });
+              el.addEventListener("change", () => { const next = terms.map((x) => ({ ...x })); next[i][key] = attrs.type === "number" ? Number(el.value) : el.value.trim() || t.name; save(next); });
+              return el;
+            };
+            return h("tr", {},
+              h("td", {}, inp("name", { type: "text", "aria-label": "Term name", style: { width: "100%" } })),
+              h("td", {}, live ? h("strong", {}, Number(t.gpa).toFixed(2)) : inp("gpa", { type: "number", min: 0, max: 5, step: 0.01, style: { width: "80px" }, "aria-label": `${t.name} GPA` })),
+              h("td", {}, live ? String(t.credits) : inp("credits", { type: "number", min: 0, step: 0.5, style: { width: "80px" }, "aria-label": `${t.name} credits` })),
+              h("td", { class: "terms__state" }, live ? h("span", { class: "muted small" }, "This term, updates itself")
+                : h("button", { class: "iconbtn", type: "button", "aria-label": `Remove ${t.name}`, onclick: () => save(terms.filter((_, j) => j !== i)) }, K.icon("trash", 15))));
+          }))),
+        h("button", { class: "addrow-btn", type: "button", onclick: () => {
+          const name = `Past term ${terms.filter((t) => !t.auto).length + 1}`;
+          const cur = terms.findIndex((t) => t.auto && !t.final);
+          const next = [...terms]; next.splice(cur < 0 ? next.length : cur, 0, { id: `m${Date.now().toString(36)}`, name, gpa: 0, weighted: null, credits: 6, final: true });
+          save(next);
+        } }, K.icon("plus", 16), "Add a past term"));
+    };
+    paintTerms();
     return h("div", { class: "gpa" },
       stats,
       h("section", { class: "card", "aria-label": "Courses" },
@@ -576,11 +616,173 @@
               h("td", {}, r.pct == null ? h("span", { class: "muted" }, "—") : h("strong", {}, `${r.letter || ""} ${r.pct.toFixed(1)}%`)),
               h("td", {}, credits), h("td", {}, lvl));
           })))),
-      h("section", { class: "card" }, h("div", { class: "field" },
-        h("div", { class: "field__text" }, h("strong", {}, "Before this term"), h("span", {}, "Your GPA and credits so far, for the cumulative number.")),
-        h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, pg, h("span", { class: "small muted" }, "GPA over"), pc, h("span", { class: "small muted" }, "credits")))));
+      h("section", { class: "card" }, h("div", { class: "card__head" }, h("h3", {}, "Terms"), h("span", { class: "muted small" }, "Each term is saved as it ends; cumulative GPA adds them up by credits.")), termsBox));
   }
 
+
+
+  // ---------------- GPA across terms ----------------
+  // Each term's GPA is recorded while it runs; once a new term starts (or its end date passes) the old one is locked in,
+  // and the cumulative GPA is every term weighted by credits.
+  function termOf(courses) {
+    const counts = new Map();
+    for (const c of courses) {
+      const t = c.term;
+      if (!t?.name || /default/i.test(t.name)) continue;
+      const k = String(t.id ?? t.name);
+      const e = counts.get(k) || { id: k, name: t.name, end: t.end_at || null, n: 0 };
+      e.n++; counts.set(k, e);
+    }
+    const best = [...counts.values()].sort((a, b) => b.n - a.n)[0];
+    if (best) return best;
+    const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+    const name = m >= 7 ? `Fall ${y}` : m <= 4 ? `Spring ${y}` : `Summer ${y}`;
+    return { id: name, name, end: null };
+  }
+  const round2 = (n) => (n == null ? null : Math.round(n * 100) / 100);
+  function syncTerms() {
+    const cfg = S();
+    let terms = (cfg.gpaTerms || []).map((t) => ({ ...t }));
+    let changed = false;
+    const prior = cfg.gpaPrior || {};
+    if ((Number(prior.credits) || 0) > 0 && !terms.some((t) => t.id === "prior")) {
+      terms.unshift({ id: "prior", name: "Earlier terms", gpa: Number(prior.gpa) || 0, weighted: null, credits: Number(prior.credits), final: true });
+      changed = true;
+    }
+    const r = window.CommonsGrades.computeGpa(gpaRows(), { ...cfg, gpaPrior: {} });
+    if (r.term != null && st().status === "ready") {
+      const info = termOf(visibleCourses());
+      const entry = { id: info.id, name: info.name, gpa: round2(r.term), weighted: round2(r.weighted), credits: r.credits, auto: true, end: info.end };
+      const i = terms.findIndex((t) => t.id === info.id);
+      if (i < 0) {
+        terms = terms.map((t) => (t.auto && !t.final ? { ...t, final: true } : t));
+        terms.push(entry); changed = true;
+      } else if (!terms[i].final) {
+        const o = terms[i];
+        if (o.gpa !== entry.gpa || o.weighted !== entry.weighted || o.credits !== entry.credits || o.name !== entry.name || o.end !== entry.end) { terms[i] = { ...o, ...entry }; changed = true; }
+        if (entry.end && Date.parse(entry.end) < Date.now()) { terms[i].final = true; changed = true; }
+      }
+    }
+    if (changed) {
+      const patch = { gpaTerms: terms };
+      if ((Number(prior.credits) || 0) > 0) patch.gpaPrior = { gpa: 0, credits: 0 };
+      Commons.save(patch);
+    }
+    return terms;
+  }
+  function gpaSummary() {
+    const terms = syncTerms();
+    const current = terms.find((t) => t.auto && !t.final) || null;
+    let p = 0, c = 0, w = 0, wc = 0, rp = 0, rc = 0;
+    const trend = [];
+    for (const t of terms) {
+      const cr = Number(t.credits) || 0;
+      if (!cr || t.gpa == null || t.gpa === "") continue;
+      p += t.gpa * cr; c += cr;
+      if (t.weighted != null) { w += t.weighted * cr; wc += cr; }
+      rp += t.gpa * cr; rc += cr;
+      trend.push({ name: t.name, term: Number(t.gpa), cum: rp / rc, current: t === current });
+    }
+    return { terms, current, cumulative: c ? p / c : null, weightedCumulative: wc ? w / wc : null, credits: c, trend };
+  }
+
+  function gpaTrendChart(trend, goal, W = 320, H = 132) {
+    if (!trend.length) return h("div", { class: "spark spark--empty" }, "Your trend starts once a class has a grade");
+    const L = 14, R = W - 14, T = 22, B = H - 14;
+    const vals = trend.flatMap((p) => [p.term, p.cum]).concat(goal ? [goal] : []);
+    let lo = Math.max(0, Math.min(...vals) - 0.4), hi = Math.min(5.2, Math.max(...vals) + 0.25);
+    if (hi - lo < 1) lo = Math.max(0, hi - 1);
+    const x = (i) => (trend.length === 1 ? (L + R) / 2 : L + (i / (trend.length - 1)) * (R - L));
+    const y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
+    const line = (key) => trend.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[key]).toFixed(1)}`).join(" ");
+    const parts = [];
+    if (goal) {
+      parts.push(K.svg("line", { x1: L, x2: R, y1: y(goal), y2: y(goal), class: "gt__goal" }));
+      parts.push(K.svg("text", { x: R, y: y(goal) - 6, class: "gt__goaltext", "text-anchor": "end" }, `Goal ${goal.toFixed(goal % 1 ? 2 : 1)}`));
+    }
+    if (trend.length > 1) {
+      parts.push(K.svg("path", { d: line("cum"), class: "gt__cum" }));
+      parts.push(K.svg("path", { d: line("term"), class: "gt__term" }));
+    }
+    trend.forEach((p, i) => {
+      parts.push(K.svg("circle", { cx: x(i), cy: y(p.term), r: p.current ? 5 : 4, class: `gt__dot${p.current ? " now" : ""}` }));
+      parts.push(K.svg("text", { x: x(i), y: y(p.term) - 10, class: "gt__val", "text-anchor": "middle" }, p.term.toFixed(2)));
+    });
+    return h("div", { class: "gt" },
+      K.svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `GPA by term: ${trend.map((p) => `${p.name} ${p.term.toFixed(2)}`).join(", ")}` }, parts),
+      h("div", { class: "gt__axis", style: { justifyContent: trend.length === 1 ? "center" : "space-between" } }, ...trend.map((p) => h("span", {}, p.current ? `${p.name} (now)` : p.name))),
+      h("div", { class: "gt__legend" },
+        h("span", {}, h("i", { class: "term" }), "Term"), trend.length > 1 ? h("span", {}, h("i", { class: "cum" }), "Cumulative") : null,
+        trend.length === 1 ? h("span", { class: "muted" }, "Your trend grows as each term ends.") : null));
+  }
+
+  function gpaTrendCard(ctx) {
+    const g = gpaSummary();
+    return h("section", { class: "card", "aria-label": "GPA trend" },
+      h("div", { class: "card__head" }, h("h3", {}, "GPA trend"),
+        h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades", { tab: "gpa" }) }, g.cumulative != null ? `${g.cumulative.toFixed(2)} cumulative` : "Add terms", K.icon("chevron", 14))),
+      h("div", { class: "card__body" }, gpaTrendChart(g.trend, Number(S().gpaGoal) || 0)));
+  }
+
+  // Term goal: the GPA you're aiming for this term, how close you are, and the smallest grade bumps that get you there.
+  function termGoalCard(ctx, state) {
+    const cfg = S();
+    const G = window.CommonsGrades;
+    const rows = gpaRows();
+    const r = G.computeGpa(rows, { ...cfg, gpaPrior: {} });
+    const goal = Number(cfg.gpaGoal) || 0;
+    const useW = goal > 4;
+    const now = useW ? r.weighted : r.term;
+    const edit = state.goalEdit || !goal;
+    const input = h("input", { class: "input", type: "number", min: 0, max: 5, step: 0.01, value: goal || "", placeholder: "3.8", "aria-label": "Term GPA goal" });
+    const form = h("form", { class: "tgoal__form", onsubmit: (e) => { e.preventDefault(); const v = Number(input.value); state.goalEdit = false; Commons.save({ gpaGoal: v > 0 ? Math.min(5, v) : 0 }).then(() => ctx.render()); } },
+      input, h("button", { class: "btn small", type: "submit" }, "Save"),
+      goal ? h("button", { class: "btn small ghost", type: "button", onclick: () => { state.goalEdit = false; ctx.render(); } }, "Cancel") : null);
+
+    // Fewest, smallest bumps: raise whichever class is closest to its next letter until the GPA reaches the goal.
+    let plan = [], reachable = true;
+    if (goal && now != null && now < goal) {
+      const scale = [...(cfg.gpaScale || [])].sort((a, b) => a.min - b.min);
+      const sim = rows.map((x) => ({ ...x }));
+      const bumps = new Map();
+      for (let n = 0; n < 40; n++) {
+        const g = G.computeGpa(sim, { ...cfg, gpaPrior: {} });
+        if ((useW ? g.weighted : g.term) >= goal - 1e-9) break;
+        let best = null;
+        for (const x of sim) {
+          if (x.pct == null || x.points == null || x.weight === "none" || !x.credits) continue;
+          const next = scale.find((l) => l.min > x.pct && l.points > x.points);
+          if (!next) continue;
+          const gap = next.min - x.pct;
+          if (!best || gap < best.gap) best = { x, next, gap };
+        }
+        if (!best) { reachable = false; break; }
+        const orig = rows.find((o) => o.id === best.x.id);
+        best.x.pct = best.next.min; best.x.points = best.next.points;
+        bumps.set(best.x.id, { name: orig.name, id: orig.id, letter: best.next.letter, gap: best.next.min - orig.pct });
+      }
+      plan = [...bumps.values()];
+    }
+    const frac = goal && now != null ? Math.max(0, Math.min(1, now / goal)) : 0;
+    const sub = !goal ? "Set the GPA you're aiming for this term."
+      : now == null ? "Your goal fills in once classes have grades."
+      : now >= goal ? "You're at your goal. Keep it there."
+      : !reachable ? "Out of reach even with every class raised as far as it goes."
+      : `Raise ${plan.length} class${plan.length === 1 ? "" : "es"} to get there.`;
+
+    return h("section", { class: "gtile tgoal", "aria-label": "Term goal" },
+      h("div", { class: "tgoal__head" },
+        h("div", {}, h("h3", {}, "Term goal"), h("p", { class: "gtile__sub" }, sub)),
+        goal && !edit ? h("button", { class: "iconbtn", type: "button", "aria-label": "Change term goal", title: "Change goal", onclick: () => { state.goalEdit = true; ctx.render(); } }, K.icon("settings", 16)) : null),
+      edit ? form : null,
+      h("div", { class: "tgoal__main" },
+        h("div", {}, h("strong", { class: "gtile__num" }, now == null ? "—" : now.toFixed(2)), h("span", { class: "gtile__label" }, useW ? "Weighted GPA now" : "GPA now")),
+        goal ? h("div", { class: "tgoal__progress" },
+          h("div", { class: "tgoal__labels" }, h("b", {}, `${Math.round(frac * 100)}%`), h("span", {}, `of your ${goal.toFixed(goal % 1 ? 2 : 1)} goal`)),
+          h("div", { class: "gcard__bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)), "aria-label": "Progress to term goal" }, h("i", { style: { width: `${frac * 100}%`, background: "var(--c-accent)" } }))) : null),
+      plan.length && reachable ? h("ul", { class: "tgoal__plan" }, ...plan.slice(0, 4).map((p) =>
+        h("li", {}, h("button", { type: "button", onclick: () => ctx.go("grades", { course: p.id }) }, dot(p.id), h("span", {}, p.name), h("b", {}, `→ ${p.letter}`), h("em", {}, `${p.gap.toFixed(1)}% away`))))) : null);
+  }
 
   // ---------------- Grades overview: GPA tiles + one card per class ----------------
   const dateOf = (a) => { const sub = a.submission || {}; return Date.parse(sub.graded_at || sub.submitted_at || a.due_at || ""); };
@@ -632,25 +834,16 @@
     const cfg = S();
     const G = window.CommonsGrades;
     const courses = visibleCourses();
-    const r = G.computeGpa(gpaRows(), cfg);
-    const f2 = (n) => (n == null ? "—" : n.toFixed(2));
     const whatIf = state.mode === "whatif";
-    const hasPrior = (cfg.gpaPrior?.credits || 0) > 0;
 
-    const trendBox = h("div", { class: "gtile__chart" }, h("div", { class: "skeleton", style: { height: "72px" } }));
-    const trendNum = h("strong", { class: "gtile__num" }, "—");
-    const trendSub = h("span", { class: "gtile__sub" }, "Loading your classes…");
+    const sum = gpaSummary();
     const tiles = h("div", { class: "gtiles" },
-      h("button", { class: "gtile", type: "button", onclick: () => { state.tab = "gpa"; ctx.render(); } },
-        h("span", { class: "gtile__label" }, "This term GPA"), h("strong", { class: "gtile__num" }, f2(r.term)),
-        h("span", { class: "gtile__sub" }, r.weighted != null && r.weighted !== r.term ? `${f2(r.weighted)} weighted` : "Unweighted, 4.0 scale")),
-      h("button", { class: "gtile", type: "button", onclick: () => { state.tab = "gpa"; ctx.render(); } },
-        h("span", { class: "gtile__label" }, "Cumulative GPA"), h("strong", { class: "gtile__num" }, hasPrior ? f2(r.cumulative) : "—"),
-        h("span", { class: "gtile__sub" }, hasPrior ? `With ${cfg.gpaPrior.credits} earlier credits` : "Add past terms in GPA")),
-      h("div", { class: "gtile gtile--wide" },
-        h("div", { class: "gtile__row" }, h("div", {}, h("span", { class: "gtile__label" }, "Average across classes"), trendNum, trendSub)),
-        trendBox));
-
+      termGoalCard(ctx, state),
+      h("section", { class: "gtile gtrend", "aria-label": "GPA trend" },
+        h("div", { class: "tgoal__head" },
+          h("div", {}, h("h3", {}, "GPA trend"), h("p", { class: "gtile__sub" }, sum.cumulative != null ? `${sum.cumulative.toFixed(2)} cumulative over ${sum.credits} credit${sum.credits === 1 ? "" : "s"}` : "Builds as you finish each term")),
+          h("button", { class: "iconbtn", type: "button", "aria-label": "Edit terms", title: "Edit terms", onclick: () => { state.tab = "gpa"; ctx.render(); } }, K.icon("settings", 16))),
+        gpaTrendChart(sum.trend, Number(cfg.gpaGoal) || 0, 620, 170)));
     const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Show" }, ...[["real", "Real grades"], ["whatif", "What-if"]].map(([k, l]) =>
       h("button", { type: "button", role: "radio", "aria-checked": String((state.mode || "real") === k), onclick: () => { state.mode = k; ctx.render(); } }, l)));
     const anyWi = Object.values(state.overrides).some((o) => Object.keys(o).length);
@@ -716,19 +909,6 @@
       return card;
     });
 
-    Promise.all(loads).then((all) => {
-      const lists = all.filter((x) => x.length);
-      if (!lists.length) { trendSub.textContent = "No graded work yet"; trendBox.replaceChildren(); return; }
-      const times = [...new Set(lists.flatMap((l) => l.map((p) => p.t)))].sort((a, b) => a - b);
-      const at = (l, t) => { let v = null; for (const p of l) { if (p.t <= t) v = p.v; else break; } return v; };
-      const avg = times.map((t) => { const v = lists.map((l) => at(l, t)).filter((x) => x != null); return { t, v: v.reduce((a, b) => a + b, 0) / v.length }; });
-      const now = avg[avg.length - 1].v;
-      const then = avg.filter((p) => p.t <= Date.now() - 14 * 864e5).pop()?.v;
-      trendNum.textContent = fmtPct(now);
-      trendSub.replaceChildren(then == null ? `${letterOf(now)} average` : h("span", { class: now - then >= 0 ? "up" : "down" }, `${now - then >= 0 ? "▲" : "▼"} ${Math.abs(now - then).toFixed(1)} in two weeks`));
-      trendBox.replaceChildren(spark(avg, { color: "var(--c-accent)", hgt: 80 }));
-    });
-
     return h("div", { class: "gov" }, tiles,
       h("div", { class: "gov__head" }, h("h2", {}, "Your classes"), seg,
         whatIf && !anyWi ? h("span", { class: "muted small" }, "Open a class to type what-if scores; they show up here.") : null),
@@ -740,6 +920,7 @@
     const courses = visibleCourses();
     const state = ctx.state.grades ||= { tab: "overview", mode: "real", course: null, overrides: {}, goal: {} };
     if (ctx.params.course) { state.course = String(ctx.params.course); state.tab = "whatif"; ctx.params.course = null; }
+    if (ctx.params.tab) { state.tab = ctx.params.tab; ctx.params.tab = null; }
     if (!state.course || !courses.some((c) => String(c.id) === state.course)) state.course = courses[0] ? String(courses[0].id) : null;
     const ink = h("span", { class: "tabs__ink", "aria-hidden": "true" });
     const tabs = h("div", { class: "tabs ink", role: "tablist", "aria-label": "Grades" });
@@ -878,7 +1059,7 @@
     return ul;
   }
 
-  const RAIL_NAMES = { overview: "Home", calendar: "Calendar", inbox: "Inbox", grades: "Grades", focus: "Focus", notes: "Notes" };
+  const RAIL_NAMES = { overview: "Home", courses: "Courses", calendar: "Calendar", inbox: "Inbox", grades: "Grades", focus: "Focus", notes: "Notes" };
   function layoutTab(ctx, cfg, sw) {
     const s = st();
     const title = h("input", { class: "input", type: "text", maxLength: 24, value: cfg.brandName ?? "Commons", placeholder: "Commons", "aria-label": "Sidebar title", style: { width: "160px" } });
@@ -889,7 +1070,7 @@
     round.addEventListener("change", () => Commons.save({ roundness: Number(round.value) }));
     const field = (label, hint, control) => h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, label), hint ? h("span", {}, hint) : null), control);
 
-    const railOrder = [...new Set([...(cfg.railOrder || []), ...Object.keys(RAIL_NAMES)])].filter((k) => RAIL_NAMES[k]);
+    const railOrder = window.CommonsRailOrder(cfg.railOrder).filter((k) => RAIL_NAMES[k]);
     const railHidden = new Set(cfg.railHidden || []);
     const links = sortList(railOrder.map((k) => ({ id: k, label: RAIL_NAMES[k], hidden: railHidden.has(k) })), {
       label: "Sidebar links",

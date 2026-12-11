@@ -13,7 +13,7 @@
     // ---- Layout (all movable / hideable) -----------------------------------
     showBrand: true,             // the Commons mark at the top of the sidebar
     brandName: "Commons",        // its title
-    railOrder: ["overview", "calendar", "inbox", "grades", "focus", "notes"],
+    railOrder: ["overview", "courses", "calendar", "inbox", "grades", "focus", "notes"],
     railHidden: [],              // sidebar links the student turned off
     showCourses: true,           // course list in the sidebar
     courseOrder: [],             // courseIds in the order the student dragged them
@@ -22,8 +22,7 @@
     showGreeting: true,
     density: "comfortable",      // comfortable | compact
     todoStyle: "list",           // list | cards
-    progressRange: "week",       // day | week | month for the progress rings
-
+    
     theme: "commons",            // preset id or "custom"
     themeSchedule: "fixed",      // fixed | system | time
     themeLight: "commons",       // used by system/time schedules
@@ -100,6 +99,9 @@
     gpaWeights: {},              // { courseId: "regular" | "honors" | "ap" }
     gpaPrior: { gpa: 0, credits: 0 },
     gradeGoals: {},              // { courseId: percent } goal per class
+    gpaGoal: 0,                  // term GPA goal, 0 = not set
+    gpaTerms: [],                // [{ id, name, gpa, weighted, credits, auto, final }] one row per term, recorded as terms go by
+    quickNote: "",
     whatIfGrades: true,
     showHiddenGradeTotals: true,
 
@@ -120,7 +122,7 @@
   };
 
   // Keys that are large or per-device live in local storage; the rest sync.
-  const LOCAL_KEYS = new Set(["cardImages", "notes", "customCss", "todoDone", "customTasks", "taskMeta", "notesList", "customTheme"]);
+  const LOCAL_KEYS = new Set(["quickNote", "cardImages", "notes", "customCss", "todoDone", "customTasks", "taskMeta", "notesList", "customTheme"]);
 
   const api = typeof chrome !== "undefined" ? chrome : null;
 

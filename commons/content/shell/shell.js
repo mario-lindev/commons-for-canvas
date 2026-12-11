@@ -100,6 +100,15 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
   }
 
   // ---------- sidebar ----------
+  // Saved order plus any link added since it was saved, placed where it sits by default.
+  function railOrder(saved) {
+    const def = CommonsSettings.DEFAULTS.railOrder;
+    const out = [...new Set((saved || def).filter((k) => def.includes(k)))];
+    def.forEach((k, i) => { if (!out.includes(k)) { const before = def.slice(0, i).reverse().find((x) => out.includes(x)); out.splice(before ? out.indexOf(before) + 1 : 0, 0, k); } });
+    return out;
+  }
+  window.CommonsRailOrder = railOrder;
+
   function renderRail() {
     const s = S();
     if (!s.takeover) {
@@ -127,6 +136,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
     const courses = s.showCourses === false ? [] : Store.visibleCourses();
     const items = {
       overview: () => appItem("overview", "Home", "overview", count(dueNow, true)),
+      courses: () => linkItem("/courses", "Courses", "courses", pathCur(/^\/courses\/?$/)),
       calendar: () => linkItem("/calendar", "Calendar", "calendar", pathCur(/^\/calendar/)),
       inbox: () => linkItem("/conversations", "Inbox", "inbox", pathCur(/^\/conversations/), count(Store.data.unread)),
       grades: () => appItem("grades", "Grades", "grades"),
@@ -134,7 +144,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
       notes: () => appItem("notes", "Notes", "notes"),
     };
     const hidden = new Set(s.railHidden || []);
-    const order = [...new Set([...(s.railOrder || []), ...Object.keys(items)])].filter((k) => items[k] && !hidden.has(k));
+    const order = railOrder(s.railOrder).filter((k) => items[k] && !hidden.has(k));
     app.classList.toggle("nobrand", s.showBrand === false);
     railEl.replaceChildren(...[
       s.showBrand === false ? null : h("button", { class: "brand", type: "button", onclick: () => openApp("overview"), "aria-label": `${s.brandName || "Commons"} home` },
@@ -464,7 +474,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
         const keys = Object.keys(patch);
         if (keys.some((k) => ["theme", "themeSchedule", "themeLight", "themeDark", "themeFrom", "themeTo", "customTheme", "accentColor", "customFont", "railCollapsed", "density", "roundness"].includes(k))) applyTheme();
         if (keys.some((k) => ["showBrand", "brandName", "railOrder", "railHidden", "showCourses", "courseOrder", "railCounts"].includes(k))) renderRail();
-        if (keys.some((k) => ["homeLayout", "showGreeting", "todoStyle", "progressRange", "courseOrder", "todoDone", "customTasks"].includes(k))) renderSoon();
+        if (keys.some((k) => ["homeLayout", "showGreeting", "todoStyle", "gpaGoal", "gpaTerms", "courseOrder", "todoDone", "customTasks"].includes(k))) renderSoon();
         if (keys.includes("railCollapsed") || keys.includes("takeover")) { applyLayout(); renderRail(); }
         if (keys.includes("hiddenCourses") || keys.includes("cardNicknames")) { Store._short = null; renderSoon(); }
         state.modal?.repaint();
