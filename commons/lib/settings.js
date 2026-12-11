@@ -10,6 +10,20 @@
     railCollapsed: false,
     homeView: "overview",
 
+    // ---- Layout (all movable / hideable) -----------------------------------
+    showBrand: true,             // the Commons mark at the top of the sidebar
+    brandName: "Commons",        // its title
+    railOrder: ["overview", "calendar", "inbox", "grades", "focus", "notes"],
+    railHidden: [],              // sidebar links the student turned off
+    showCourses: true,           // course list in the sidebar
+    courseOrder: [],             // courseIds in the order the student dragged them
+    railCounts: true,            // little number badges in the sidebar
+    homeLayout: { main: ["todo"], side: ["progress", "calendar", "grades", "announcements"] }, // anything not listed is hidden
+    showGreeting: true,
+    density: "comfortable",      // comfortable | compact
+    todoStyle: "list",           // list | cards
+    progressRange: "week",       // day | week | month for the progress rings
+
     theme: "commons",            // preset id or "custom"
     themeSchedule: "fixed",      // fixed | system | time
     themeLight: "commons",       // used by system/time schedules
@@ -85,6 +99,7 @@
     gpaCredits: {},              // { courseId: credits }
     gpaWeights: {},              // { courseId: "regular" | "honors" | "ap" }
     gpaPrior: { gpa: 0, credits: 0 },
+    gradeGoals: {},              // { courseId: percent } goal per class
     whatIfGrades: true,
     showHiddenGradeTotals: true,
 

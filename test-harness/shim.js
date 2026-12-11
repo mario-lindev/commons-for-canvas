@@ -55,7 +55,16 @@
     [/\/api\/v1\/announcements/, [{ id: 5, title: "Midterm review session moved to Thursday", context_code: "course_102", posted_at: at(-1 * D), html_url: "/courses/102/discussion_topics/5", message: "<p>We'll meet in room 204 at 4pm. Bring your questions on trees and heaps.</p>" }]],
     [/\/api\/v1\/courses\/\d+\/tabs/, [{ id: "home", label: "Home", type: "internal", html_url: "/courses/102" }, { id: "modules", label: "Modules", type: "internal", html_url: "/courses/102/modules" }, { id: "assignments", label: "Assignments", type: "internal", html_url: "/courses/102/assignments" }, { id: "grades", label: "Grades", type: "internal", html_url: "/courses/102/grades" }]],
     [/\/api\/v1\/courses\/\d+\/assignments\/\d+/, { id: 2, description: "<h3>Trees &amp; graphs</h3><p>Implement BFS and DFS. <a href=\"https://example.com\">Starter code</a></p><script>alert(1)</script><img src=x onerror=alert(2)>" }],
-    [/\/api\/v1\/courses\/\d+\/assignment_groups/, groups],
+    [/\/api\/v1\/courses\/\d+\/assignment_groups/, (u) => {
+      // Different, dated scores per course so trend lines have shape.
+      const cid = Number((u.match(/courses\/(\d+)/) || [])[1]) || 101;
+      const seed = (n) => ((cid * 9301 + n * 49297) % 233280) / 233280;
+      return groups.map((g, gi) => ({ ...g, assignments: g.assignments.map((a, ai) => {
+        const k = gi * 4 + ai, day = -70 + k * 9;
+        const sub = a.submission.score == null ? a.submission : { ...a.submission, score: Math.round(a.points_possible * (0.68 + seed(k) * 0.32)), graded_at: at(day * D) };
+        return { ...a, id: `${cid}-${a.id}`, due_at: at(day * D), submission: sub };
+      }) }));
+    }],
     [/\/api\/v1\/courses\/\d+$/, { id: "102", apply_assignment_group_weights: true }],
     [/\/api\/v1\/courses\?/, courses],
     [/\/api\/v1\/planner\/items/, planner],
@@ -71,6 +80,7 @@
     const hit = routes.find(([re]) => re.test(u.split("?")[0] + (u.includes("?") && /courses\?/.test(u) ? "?" : "")));
     const route = hit || routes.find(([re]) => re.test(u));
     await new Promise((r) => setTimeout(r, 80));
-    return new Response("while(1);" + JSON.stringify(route ? route[1] : []), { status: route ? 200 : 404, headers: { "Content-Type": "application/json" } });
+    const body = route && typeof route[1] === "function" ? route[1](u) : route ? route[1] : [];
+    return new Response("while(1);" + JSON.stringify(body), { status: route ? 200 : 404, headers: { "Content-Type": "application/json" } });
   };
 })();

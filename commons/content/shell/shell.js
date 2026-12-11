@@ -65,6 +65,9 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
     app.setAttribute("style", CommonsThemes.cssVars(t) + rail + `--c-font:${CommonsThemes.fontFamily(S().customFont)};`);
     app.classList.toggle("dark", t.mode === "dark");
     app.classList.toggle("collapsed", !!S().railCollapsed);
+    app.classList.toggle("compact", S().density === "compact");
+    const r = Number(S().roundness);
+    if (Number.isFinite(r) && r !== 8) app.style.cssText += `--r-sm:${Math.round(r * 0.75)}px;--r-md:${r}px;--r-lg:${Math.round(r * 1.5)}px;`;
     fontLink();
   }
 
@@ -114,24 +117,29 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
     const dueNow = tasks.filter((t) => !t.done && t.due && K.dayDiff(t.due) <= 0).length;
     const appCur = (v) => (state.open && state.view === v ? "page" : null);
     const pathCur = (re) => (!state.open && re.test(path) ? "page" : null);
-    const count = (n, hot) => (n ? h("span", { class: `count${hot ? " hot" : ""}` }, String(n)) : null);
+    const count = (n, hot) => (n && s.railCounts !== false ? h("span", { class: `count${hot ? " hot" : ""}` }, String(n)) : null);
     const appItem = (v, label, ic, badge) => h("li", {}, h("button", { class: "nav__item", type: "button", "aria-current": appCur(v), title: label, onclick: () => openApp(v) },
       K.icon(ic, 18), h("span", { class: "nav__label" }, label), badge));
     const linkItem = (href, label, ic, cur, badge) => h("li", {}, h("a", { class: "nav__item", href, "aria-current": cur, title: label },
       K.icon(ic, 18), h("span", { class: "nav__label" }, label), badge));
     const self = Store.data.self;
     const name = self?.short_name || self?.name || "";
-    const courses = Store.data.courses.filter((c) => !(s.hiddenCourses || []).includes(String(c.id)));
-    railEl.replaceChildren(
-      h("button", { class: "brand", type: "button", onclick: () => openApp("overview"), "aria-label": "Commons home" },
-        h("span", { class: "brand__mark" }, K.icon("check", 14)), h("span", { class: "brand__text" }, "Commons")),
-      h("ul", { class: "nav" },
-        appItem("overview", "Home", "overview", count(dueNow, true)),
-        linkItem("/calendar", "Calendar", "calendar", pathCur(/^\/calendar/)),
-        linkItem("/conversations", "Inbox", "inbox", pathCur(/^\/conversations/), count(Store.data.unread)),
-        appItem("grades", "Grades", "grades"),
-        appItem("focus", "Focus", "clock", Focus.running() ? h("span", { class: "count focus-time" }, Focus.clock()) : null),
-        appItem("notes", "Notes", "notes")),
+    const courses = s.showCourses === false ? [] : Store.visibleCourses();
+    const items = {
+      overview: () => appItem("overview", "Home", "overview", count(dueNow, true)),
+      calendar: () => linkItem("/calendar", "Calendar", "calendar", pathCur(/^\/calendar/)),
+      inbox: () => linkItem("/conversations", "Inbox", "inbox", pathCur(/^\/conversations/), count(Store.data.unread)),
+      grades: () => appItem("grades", "Grades", "grades"),
+      focus: () => appItem("focus", "Focus", "clock", Focus.running() ? h("span", { class: "count focus-time" }, Focus.clock()) : null),
+      notes: () => appItem("notes", "Notes", "notes"),
+    };
+    const hidden = new Set(s.railHidden || []);
+    const order = [...new Set([...(s.railOrder || []), ...Object.keys(items)])].filter((k) => items[k] && !hidden.has(k));
+    app.classList.toggle("nobrand", s.showBrand === false);
+    railEl.replaceChildren(...[
+      s.showBrand === false ? null : h("button", { class: "brand", type: "button", onclick: () => openApp("overview"), "aria-label": `${s.brandName || "Commons"} home` },
+        h("span", { class: "brand__mark" }, K.icon("check", 14)), h("span", { class: "brand__text" }, s.brandName || "Commons")),
+      h("ul", { class: "nav" }, ...order.map((k) => items[k]())),
       courses.length ? h("a", { class: "rail__section", href: "/courses" }, "Courses") : null,
       h("ul", { class: "nav" }, ...courses.map((c) => h("li", {}, h("a", { class: "nav__item course-link", href: `/courses/${c.id}`, title: c.name,
         "aria-current": !state.open && courseHere === String(c.id) ? "page" : null },
@@ -143,7 +151,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
         h("a", { class: "avatar", href: "/profile/settings", title: "Account" }, self?.avatar_url && !/avatar-50\.png/.test(self.avatar_url) ? h("img", { src: self.avatar_url, alt: "" }) : (name[0] || "·").toUpperCase()),
         h("span", { class: "user__text" }, name || "Account"),
         h("button", { class: "iconbtn", type: "button", "aria-label": s.railCollapsed ? "Expand sidebar" : "Collapse sidebar", onclick: () => Commons.save({ railCollapsed: !s.railCollapsed }) },
-          K.icon(s.railCollapsed ? "expand" : "collapse", 16))));
+          K.icon(s.railCollapsed ? "expand" : "collapse", 16)))].filter(Boolean));
   }
 
   // ---------- focus timer (survives Canvas page loads via localStorage) ----------
@@ -196,6 +204,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
 
   // ---------- app views ----------
   const ctx = {
+    render: () => renderSoon(),
     get params() { return state.params; },
     get state() { return state.viewState; },
     go: (v, p) => go(v, p),
@@ -453,7 +462,9 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
       window.addEventListener("focus", () => { if (Date.now() - Store.loadedAt > 120e3) Store.load(); });
       CommonsSettings.onChange((patch) => {
         const keys = Object.keys(patch);
-        if (keys.some((k) => ["theme", "themeSchedule", "themeLight", "themeDark", "themeFrom", "themeTo", "customTheme", "accentColor", "customFont", "railCollapsed"].includes(k))) applyTheme();
+        if (keys.some((k) => ["theme", "themeSchedule", "themeLight", "themeDark", "themeFrom", "themeTo", "customTheme", "accentColor", "customFont", "railCollapsed", "density", "roundness"].includes(k))) applyTheme();
+        if (keys.some((k) => ["showBrand", "brandName", "railOrder", "railHidden", "showCourses", "courseOrder", "railCounts"].includes(k))) renderRail();
+        if (keys.some((k) => ["homeLayout", "showGreeting", "todoStyle", "progressRange", "courseOrder", "todoDone", "customTasks"].includes(k))) renderSoon();
         if (keys.includes("railCollapsed") || keys.includes("takeover")) { applyLayout(); renderRail(); }
         if (keys.includes("hiddenCourses") || keys.includes("cardNicknames")) { Store._short = null; renderSoon(); }
         state.modal?.repaint();

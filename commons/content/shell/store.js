@@ -118,6 +118,19 @@
       return best;
     },
     code(id) { return this.short(id); },
+    // Courses the student hasn't hidden, in the order they dragged them into.
+    visibleCourses() {
+      const s = Commons.settings;
+      const hid = new Set((s.hiddenCourses || []).map(String));
+      const order = (s.courseOrder || []).map(String);
+      const rank = (id) => { const i = order.indexOf(String(id)); return i < 0 ? 1e6 : i; };
+      return this.data.courses.filter((c) => !hid.has(String(c.id))).map((c, i) => [c, i])
+        .sort((a, b) => rank(a[0].id) - rank(b[0].id) || a[1] - b[1]).map((x) => x[0]);
+    },
+    orderedCourses() { // every course, visible first in order, for the settings list
+      const vis = this.visibleCourses();
+      return [...vis, ...this.data.courses.filter((c) => !vis.includes(c))];
+    },
     name(id) { const c = this.course(id); return c ? c.name : ""; },
     grade(id) {
       const c = this.course(id);

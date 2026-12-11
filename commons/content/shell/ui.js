@@ -33,6 +33,15 @@
     download: P("M10 3v9M6 8.5l4 4 4-4M4 16h12"),
     link: P("M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1"),
     sun: '<circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/>' + P("M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1"),
+    grip: '<g fill="currentColor"><circle cx="7.5" cy="5" r="1.3"/><circle cx="12.5" cy="5" r="1.3"/><circle cx="7.5" cy="10" r="1.3"/><circle cx="12.5" cy="10" r="1.3"/><circle cx="7.5" cy="15" r="1.3"/><circle cx="12.5" cy="15" r="1.3"/></g>',
+    up: P("M10 16V4M5 9l5-5 5 5"),
+    down: P("M10 4v12M5 11l5 5 5-5"),
+    swap: P("M4 7h12M13 4l3 3-3 3M16 13H4M7 10l-3 3 3 3"),
+    eye: P("M2.5 10s2.7-5.5 7.5-5.5 7.5 5.5 7.5 5.5-2.7 5.5-7.5 5.5S2.5 10 2.5 10z") + '<circle cx="10" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/>',
+    eyeOff: P("M3 3l14 14M8.3 4.8A8 8 0 0 1 10 4.5c4.8 0 7.5 5.5 7.5 5.5a13 13 0 0 1-2.2 2.9M5.4 6.4A13 13 0 0 0 2.5 10s2.7 5.5 7.5 5.5a7.6 7.6 0 0 0 3.3-.8M8.4 8.4a2.3 2.3 0 0 0 3.2 3.2"),
+    layout: P("M3.5 3.5h13v13h-13zM3.5 8h13M9 8v8.5"),
+    arrowRight: P("M4 10h12M11 5l5 5-5 5"),
+    target: '<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/>',
     moon: P("M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z"),
   };
   function icon(name, size = 18) {
@@ -109,5 +118,14 @@
 
   function tint(color, pct) { return `color-mix(in oklab, ${color} ${pct}%, var(--c-surface))`; }
 
-  window.CommonsUIKit = { icon, ICONS, dueLabel, minutes, greeting, typeLabel, initials, sanitize, tint, dayDiff, startOfDay, DAY, time };
+  // Build SVG without innerHTML.
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs = {}, ...kids) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return el;
+  }
+
+  window.CommonsUIKit = { svg, icon, ICONS, dueLabel, minutes, greeting, typeLabel, initials, sanitize, tint, dayDiff, startOfDay, DAY, time };
 })();

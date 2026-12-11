@@ -11,7 +11,7 @@
   // ---------------- shared pieces ----------------
   const color = (id) => st().color(id);
   const dot = (id) => h("span", { class: "cdot", style: { "--dot": id ? color(id) : "var(--c-muted)" } });
-  const visibleCourses = () => st().data.courses.filter((c) => !(S().hiddenCourses || []).includes(String(c.id)));
+  const visibleCourses = () => st().visibleCourses();
 
   function checkMark() {
     const svg = document.createElementNS(SVG, "svg");
@@ -169,6 +169,7 @@
     const today = open.filter((t) => t.due && K.dayDiff(t.due) === 0);
     const upcoming = open.filter((t) => !t.due || (K.dayDiff(t.due) > 0 && K.dayDiff(t.due) <= 14));
     const done = all.filter((t) => t.done && (!t.due || K.dayDiff(t.due) > -14)).reverse().slice(0, 20);
+    if (ctx.params?.customize) { ctx.state.customize = true; ctx.params.customize = null; }
     const state = ctx.state.overview ||= { tab: "today", more: false, month: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
 
     const groups = {
@@ -224,32 +225,213 @@
 
     const graded = visibleCourses().map((c) => ({ c, g: s.grade(c.id) })).filter((x) => x.g);
     const anns = s.data.announcements.slice(0, 3);
+    const cfg = S();
+    list.classList.toggle("cards", cfg.todoStyle === "cards");
 
-    return h("div", { class: "page" },
+    const build = {
+      todo: () => h("section", { class: "hs-todo", "aria-label": "To-do" }, tabs, s.status === "loading" ? skeletonRows() : list, state.tab !== "done" ? [addBtn, addForm] : null),
+      progress: () => progressCard(ctx, state, all),
+      calendar: () => miniCalendar(state, all),
+      grades: () => graded.length ? h("section", { class: "card", "aria-label": "Grades" },
+        h("div", { class: "card__head" }, h("h3", {}, "Grades"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades") }, "All grades", K.icon("chevron", 14))),
+        h("div", { class: "card__body" }, ...graded.map(({ c, g }) => {
+          const letter = g.letter || Commons.letterFor(g.pct, S().gpaScale)?.letter || "";
+          return h("button", { class: "gl", type: "button", onclick: () => ctx.go("grades", { course: c.id }) },
+            h("div", { class: "gl__row" }, dot(c.id), h("span", {}, s.short(c.id)), h("b", {}, letter), h("em", {}, `${g.pct.toFixed(1)}%`)));
+        }))) : null,
+      announcements: () => anns.length ? h("section", { class: "card", "aria-label": "Announcements" },
+        h("div", { class: "card__head" }, h("h3", {}, "Announcements")),
+        h("div", { class: "card__body" }, ...anns.map((a) => {
+          const cid = (a.context_code || "").replace("course_", "");
+          return h("a", { class: "announce", href: a.html_url },
+            h("strong", {}, a.title),
+            h("span", { class: "row__meta" }, dot(cid), s.short(cid), h("span", { class: "sep" }, "·"), new Date(a.posted_at || a.created_at).toLocaleDateString([], { month: "short", day: "numeric" })));
+        }))) : null,
+      focus: () => focusCard(ctx),
+      notes: () => notesCard(ctx),
+    };
+    const L = homeLayout();
+    const custom = !!ctx.state.customize;
+    const save = (next) => Commons.save({ homeLayout: next });
+    const move = (id, col, idx) => {
+      const next = { main: L.main.filter((x) => x !== id), side: L.side.filter((x) => x !== id) };
+      next[col].splice(Math.max(0, Math.min(idx, next[col].length)), 0, id);
+      save(next);
+    };
+    const hide = (id) => save({ main: L.main.filter((x) => x !== id), side: L.side.filter((x) => x !== id) });
+    const iconBtn = (ic, label, disabled, fn) => h("button", { class: "iconbtn", type: "button", "aria-label": label, title: label, disabled: disabled || null, onclick: fn }, K.icon(ic, 15));
+    const wrap = (id, col, i, len) => {
+      let el = build[id]();
+      if (!custom) return el;
+      if (!el) el = h("div", { class: "card hs__empty" }, "Nothing to show here right now");
+      const other = col === "main" ? "side" : "main";
+      return h("div", { class: "hs", draggable: "true", "data-id": id },
+        h("div", { class: "hs__bar" },
+          h("span", { class: "hs__grip", "aria-hidden": "true" }, K.icon("grip", 14)), h("strong", {}, SECTION_NAMES[id]),
+          h("span", { class: "hs__acts" },
+            iconBtn("up", `Move ${SECTION_NAMES[id]} up`, i === 0, () => move(id, col, i - 1)),
+            iconBtn("down", `Move ${SECTION_NAMES[id]} down`, i === len - 1, () => move(id, col, i + 1)),
+            iconBtn("swap", `Move ${SECTION_NAMES[id]} to the ${other === "main" ? "main" : "side"} column`, false, () => move(id, other, 99)),
+            iconBtn("eyeOff", `Hide ${SECTION_NAMES[id]}`, false, () => hide(id)))),
+        el);
+    };
+    const column = (col, tag, cls) => {
+      const el = h(tag, { class: `${cls} hcol`, "data-col": col, "aria-label": col === "side" ? "At a glance" : null },
+        ...L[col].map((id, i, arr) => wrap(id, col, i, arr.length)));
+      if (custom) dragColumn(el, col, L, move);
+      return el;
+    };
+    const mainCol = column("main", "div", "stack");
+    const sideCol = column("side", "aside", "stack");
+    const solo = !custom && (!L.main.length || !L.side.length);
+    const hidden = Object.keys(SECTION_NAMES).filter((id) => !L.main.includes(id) && !L.side.includes(id));
+
+    return h("div", { class: `page${custom ? " customizing" : ""}` },
       statusBanner(),
       h("div", { class: "hero" }, h("div", {},
-        h("h1", {}, `${K.greeting()}, ${s.firstName()}`),
-        h("p", { class: "sub" }, ...subParts.flatMap((p, i) => (i ? [h("span", { class: "dotsep", "aria-hidden": "true" }, "·"), p] : [p]))))),
-      h("div", { class: "grid-main" },
-        h("section", { "aria-label": "To-do" }, tabs, s.status === "loading" ? skeletonRows() : list, state.tab !== "done" ? [addBtn, addForm] : null),
-        h("aside", { class: "stack", "aria-label": "At a glance" },
-          miniCalendar(state, all),
-          graded.length ? h("section", { class: "card", "aria-label": "Grades" },
-            h("div", { class: "card__head" }, h("h3", {}, "Grades"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades") }, "What-if", K.icon("chevron", 14))),
-            h("div", { class: "card__body" }, ...graded.map(({ c, g }) => {
-              const letter = g.letter || Commons.letterFor(g.pct, S().gpaScale)?.letter || "";
-              return h("button", { class: "gl", type: "button", onclick: () => ctx.go("grades", { course: c.id }) },
-                h("div", { class: "gl__row" }, dot(c.id), h("span", {}, s.short(c.id)), h("b", {}, letter), h("em", {}, `${g.pct.toFixed(1)}%`)));
-            }))) : null,
-          anns.length ? h("section", { class: "card", "aria-label": "Announcements" },
-            h("div", { class: "card__head" }, h("h3", {}, "Announcements")),
-            h("div", { class: "card__body" }, ...anns.map((a) => {
-              const cid = (a.context_code || "").replace("course_", "");
-              return h("a", { class: "announce", href: a.html_url },
-                h("strong", {}, a.title),
-                h("span", { class: "row__meta" }, dot(cid), s.short(cid), h("span", { class: "sep" }, "·"), new Date(a.posted_at || a.created_at).toLocaleDateString([], { month: "short", day: "numeric" })));
-            }))) : null)));
+        cfg.showGreeting === false ? null : h("h1", {}, `${K.greeting()}, ${s.firstName()}`),
+        h("p", { class: "sub" }, ...subParts.flatMap((p, i) => (i ? [h("span", { class: "dotsep", "aria-hidden": "true" }, "·"), p] : [p])))),
+        h("button", { class: `btn ${custom ? "" : "ghost"} small`, type: "button", "aria-pressed": String(custom), onclick: () => { ctx.state.customize = !custom; ctx.render(); } },
+          K.icon(custom ? "check" : "layout", 15), custom ? "Done" : "Customize")),
+      custom ? h("div", { class: "hs__tray" },
+        h("span", { class: "hs__hint" }, "Drag sections between columns, or use the arrows."),
+        hidden.length ? h("span", { class: "hs__hidden" }, h("span", { class: "muted" }, "Add:"), ...hidden.map((id) => h("button", { class: "chip", type: "button", onclick: () => move(id, id === "todo" ? "main" : "side", 99) }, K.icon("plus", 13), SECTION_NAMES[id]))) : null,
+        h("button", { class: "linkbtn", type: "button", onclick: () => save(CommonsSettings.DEFAULTS.homeLayout) }, "Reset layout")) : null,
+      h("div", { class: `grid-main${solo ? " solo" : ""}` }, L.main.length || custom ? mainCol : null, L.side.length || custom ? sideCol : null));
   };
+
+  // ---------------- home sections ----------------
+  const SECTION_NAMES = { todo: "To-do", progress: "Progress", calendar: "Calendar", grades: "Grades", announcements: "Announcements", focus: "Focus timer", notes: "Recent notes" };
+  function homeLayout() {
+    const raw = S().homeLayout || CommonsSettings.DEFAULTS.homeLayout;
+    const seen = new Set();
+    const clean = (a) => (Array.isArray(a) ? a : []).filter((id) => SECTION_NAMES[id] && !seen.has(id) && seen.add(id));
+    return { main: clean(raw.main), side: clean(raw.side) };
+  }
+  // Native drag and drop between the two columns; a line shows where it lands.
+  let dragId = null;
+  function dragColumn(col, name, L, move) {
+    const line = () => col.querySelector(".hs__drop") || h("div", { class: "hs__drop", "aria-hidden": "true" });
+    col.addEventListener("dragstart", (e) => {
+      const card = e.target.closest?.(".hs");
+      if (!card) return;
+      dragId = card.dataset.id;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragId);
+      requestAnimationFrame(() => card.classList.add("dragging"));
+    });
+    col.addEventListener("dragend", (e) => { e.target.closest?.(".hs")?.classList.remove("dragging"); col.getRootNode().querySelectorAll(".hs__drop").forEach((d) => d.remove()); dragId = null; });
+    col.addEventListener("dragover", (e) => {
+      if (!dragId) return;
+      e.preventDefault();
+      const after = [...col.querySelectorAll(":scope > .hs:not(.dragging)")].find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      col.getRootNode().querySelectorAll(".hs__drop").forEach((d) => { if (d.parentNode !== col) d.remove(); });
+      const l = line();
+      if (after) { if (l.nextSibling !== after) col.insertBefore(l, after); } else if (col.lastElementChild !== l) col.append(l);
+    });
+    col.addEventListener("drop", (e) => {
+      if (!dragId) return;
+      e.preventDefault();
+      const l = col.querySelector(".hs__drop");
+      const idx = l ? [...col.children].filter((c) => c.classList.contains("hs") && !c.classList.contains("dragging") || c === l).indexOf(l) : L[name].length;
+      l?.remove();
+      move(dragId, name, idx);
+      dragId = null;
+    });
+  }
+
+  // Progress rings: one ring per class, filled by how much of this day / week / month is done.
+  function rangeOf(range, off) {
+    const d = K.startOfDay(new Date());
+    const f = (x) => x.toLocaleDateString([], { month: "short", day: "numeric" });
+    if (range === "day") {
+      const a = new Date(d); a.setDate(a.getDate() + off);
+      const b = new Date(a); b.setDate(b.getDate() + 1);
+      return [a, b, off === 0 ? "Today" : off === 1 ? "Tomorrow" : off === -1 ? "Yesterday" : a.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })];
+    }
+    if (range === "month") {
+      const a = new Date(d.getFullYear(), d.getMonth() + off, 1);
+      const b = new Date(a.getFullYear(), a.getMonth() + 1, 1);
+      return [a, b, a.toLocaleDateString([], { month: "long", ...(a.getFullYear() !== d.getFullYear() ? { year: "numeric" } : {}) })];
+    }
+    const a = new Date(d); a.setDate(a.getDate() - a.getDay() + off * 7);
+    const b = new Date(a); b.setDate(b.getDate() + 7);
+    return [a, b, off === 0 ? "This week" : off === 1 ? "Next week" : off === -1 ? "Last week" : `${f(a)} – ${f(new Date(b - 1))}`];
+  }
+  const ringAnimated = new Set();
+  function ringsSvg(data, size, animateKey) {
+    const sw = data.length > 6 ? 7 : data.length > 4 ? 9 : 11, gap = data.length > 6 ? 3 : 4, c = size / 2;
+    const parts = [], arcs = [];
+    data.forEach((d, i) => {
+      const r = c - sw / 2 - i * (sw + gap);
+      if (r < sw * 1.5 + 34) return;
+      const len = 2 * Math.PI * r, p = d.total ? d.done / d.total : 0;
+      parts.push(K.svg("circle", { cx: c, cy: c, r, fill: "none", "stroke-width": sw, style: `stroke:${d.color};opacity:.2` }));
+      if (p > 0) {
+        const arc = K.svg("circle", { cx: c, cy: c, r, fill: "none", "stroke-width": sw, "stroke-linecap": p < 1 ? "round" : "butt", style: `stroke:${d.color}`,
+          "stroke-dasharray": `${len * p} ${len}`, transform: `rotate(-90 ${c} ${c})` });
+        arcs.push([arc, len]); parts.push(arc);
+      }
+    });
+    const el = K.svg("svg", { viewBox: `0 0 ${size} ${size}`, class: "rings__svg", "aria-hidden": "true" }, parts);
+    const g = window.gsap;
+    if (g && !ringAnimated.has(animateKey) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      ringAnimated.add(animateKey);
+      arcs.forEach(([arc, len], i) => g.from(arc, { attr: { "stroke-dasharray": `0 ${len}` }, duration: 0.9, delay: i * 0.05, ease: "power3.out" }));
+    }
+    return el;
+  }
+  function progressCard(ctx, state, all) {
+    const s = st();
+    const cfg = S();
+    const range = cfg.progressRange || "week";
+    const off = state.pOff || 0;
+    const [a, b, label] = rangeOf(range, off);
+    const inRange = all.filter((t) => t.due && new Date(t.due) >= a && new Date(t.due) < b);
+    const by = new Map();
+    for (const t of inRange) { const e = by.get(t.courseId) || { done: 0, total: 0 }; e.total++; if (t.done) e.done++; by.set(t.courseId, e); }
+    const order = visibleCourses().map((c) => String(c.id));
+    const rank = (id) => { const i = order.indexOf(String(id)); return i < 0 ? 999 : i; };
+    const data = [...by].sort((x, y) => rank(x[0]) - rank(y[0])).map(([id, e]) => ({ id, name: id ? s.short(id) : "My tasks", color: id ? s.color(id) : "var(--c-muted)", ...e }));
+    const done = data.reduce((n, d) => n + d.done, 0), total = data.reduce((n, d) => n + d.total, 0);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const set = (patch) => { Object.assign(state, patch); ctx.render(); };
+    const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Range" }, ...[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String(range === k), onclick: () => { state.pOff = 0; Commons.save({ progressRange: k }); } }, l)));
+    return h("section", { class: "card prog", "aria-label": "Progress" },
+      h("div", { class: "card__head" }, h("h3", {}, "Progress"), seg),
+      h("div", { class: "prog__nav" },
+        h("button", { class: "iconbtn", type: "button", "aria-label": `Previous ${range}`, onclick: () => set({ pOff: off - 1 }) }, K.icon("left", 15)),
+        h("button", { class: "prog__label", type: "button", title: "Back to now", onclick: () => set({ pOff: 0 }) }, label),
+        h("button", { class: "iconbtn", type: "button", "aria-label": `Next ${range}`, onclick: () => set({ pOff: off + 1 }) }, K.icon("chevron", 15))),
+      h("div", { class: "prog__ring" },
+        ringsSvg(total ? data : [{ color: "var(--c-line)", done: 0, total: 0 }], 200, `${range}${off}${done}/${total}`),
+        h("div", { class: "prog__center" },
+          total ? [h("strong", {}, `${pct}%`), h("span", {}, `${done} of ${total} done`)] : [h("strong", { class: "none" }, "Free"), h("span", {}, `Nothing due ${range === "day" ? label.toLowerCase() : "in this " + range}`)])),
+      data.length ? h("ul", { class: "prog__legend" }, ...data.map((d) =>
+        h("li", { title: `${d.name}: ${d.done} of ${d.total} done` }, h("span", { class: "cdot", style: { "--dot": d.color } }), h("span", { class: "prog__name" }, d.name), h("em", {}, `${d.done}/${d.total}`)))) : null);
+  }
+
+  function focusCard(ctx) {
+    const F = ctx.focus;
+    const f = F.get();
+    const running = F.running();
+    const MODE = { focus: "Focus", short: "Short break", long: "Long break" };
+    return h("section", { class: "card fcard", "aria-label": "Focus timer" },
+      h("div", { class: "card__head" }, h("h3", {}, "Focus"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("focus") }, "Open", K.icon("chevron", 14))),
+      h("div", { class: "fcard__body" },
+        h("div", {}, h("strong", { class: running ? "fcard__time focus-time" : "fcard__time" }, F.clock(F.remaining())), h("span", { class: "muted small" }, `${MODE[f.mode] || "Focus"} · ${f.done || 0} done today`)),
+        h("button", { class: "btn", type: "button", onclick: () => { running ? F.pause() : F.start(); ctx.render(); } }, K.icon(running ? "pause" : "play", 15), running ? "Pause" : "Start")));
+  }
+
+  function notesCard(ctx) {
+    const notes = [...(S().notesList || [])].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3);
+    return h("section", { class: "card", "aria-label": "Recent notes" },
+      h("div", { class: "card__head" }, h("h3", {}, "Notes"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("notes") }, "All notes", K.icon("chevron", 14))),
+      h("div", { class: "card__body" }, notes.length ? notes.map((n) => h("button", { class: "announce", type: "button", onclick: () => ctx.go("notes") },
+        h("strong", {}, n.title || "Untitled"), h("span", { class: "row__meta" }, (n.body || "").slice(0, 70) || "Empty note")))
+        : h("p", { class: "muted small", style: { padding: "4px 0" } }, "No notes yet.")));
+  }
 
   // ---------------- Grades: what-if + goal per course, and GPA ----------------
   const wiCache = new Map(); // courseId -> Promise<{ groups, weighted }>
@@ -277,7 +459,7 @@
       const nowSub = h("span", { class: "wi__sub" });
       const projEl = h("strong", { class: "wi__big" });
       const projSub = h("span", { class: "wi__sub" });
-      const goalIn = h("input", { class: "input wi__goal", type: "number", min: 0, max: 150, step: 0.5, placeholder: "90", value: state.goal[cid] ?? "", "aria-label": "Goal percent" });
+      const goalIn = h("input", { class: "input wi__goal", type: "number", min: 0, max: 150, step: 0.5, placeholder: "90", value: state.goal[cid] ?? S().gradeGoals?.[cid] ?? "", "aria-label": "Goal percent" });
       const goalOut = h("p", { class: "wi__answer", role: "status" });
       const reset = h("button", { class: "linkbtn", type: "button", hidden: true, onclick: () => {
         for (const k of Object.keys(ov)) delete ov[k];
@@ -303,7 +485,8 @@
           : r.pct === 0 ? `You've already locked in ${target}%.`
           : `Average ${r.pct.toFixed(1)}% on the ${r.count} assignment${r.count === 1 ? "" : "s"} left.`;
       };
-      goalIn.addEventListener("input", paint);
+      let gt;
+      goalIn.addEventListener("input", () => { paint(); clearTimeout(gt); gt = setTimeout(() => { const g = { ...S().gradeGoals }; if (goalIn.value) g[cid] = Number(goalIn.value); else delete g[cid]; Commons.save({ gradeGoals: g }); }, 500); });
 
       const groupEls = [];
       const groupsBox = h("div", { class: "wi__groups" });
@@ -349,15 +532,20 @@
     return box;
   }
 
-  function gpaPanel() {
+  function gpaRows() {
     const s = st();
     const cfg = S();
-    const rows = visibleCourses().map((c) => {
+    return visibleCourses().map((c) => {
       const id = String(c.id), g = s.grade(id);
       const l = g ? Commons.letterFor(g.pct, cfg.gpaScale) : null;
       return { id, name: s.short(id), pct: g?.pct ?? null, letter: g?.letter || l?.letter, points: g ? l?.points : null,
         weight: cfg.gpaWeights?.[id] || "regular", credits: cfg.gpaCredits?.[id] ?? 1 };
     });
+  }
+
+  function gpaPanel() {
+    const cfg = S();
+    const rows = gpaRows();
     const stats = h("div", { class: "stat-row" });
     const paintStats = () => {
       const r = window.CommonsGrades.computeGpa(rows, S());
@@ -393,20 +581,175 @@
         h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, pg, h("span", { class: "small muted" }, "GPA over"), pc, h("span", { class: "small muted" }, "credits")))));
   }
 
+
+  // ---------------- Grades overview: GPA tiles + one card per class ----------------
+  const dateOf = (a) => { const sub = a.submission || {}; return Date.parse(sub.graded_at || sub.submitted_at || a.due_at || ""); };
+  // Running grade after each graded assignment, oldest first, ending at today's real grade.
+  function courseSeries(groups, weighted) {
+    const G = window.CommonsGrades;
+    const times = new Set();
+    for (const g of groups) for (const a of g.assignments || []) {
+      if (a.submission?.score == null || a.submission?.excused || a.omit_from_final_grade) continue;
+      const t = dateOf(a); if (!isNaN(t)) times.add(t);
+    }
+    const out = [...times].sort((x, y) => x - y).map((t) => ({ t, v: G.totalScore(groups.map((g) => ({ ...g, assignments: (g.assignments || []).filter((a) => dateOf(a) <= t) })), weighted) })).filter((p) => p.v != null);
+    const real = G.totalScore(groups, weighted);
+    if (real != null) out.push({ t: Date.now(), v: real });
+    return out;
+  }
+  function spark(series, { color, projected, w = 280, hgt = 96 } = {}) {
+    if (series.length < 2 && projected == null) return h("div", { class: "spark spark--empty" }, "Not enough graded work for a trend yet");
+    const scale = S().gpaScale || [];
+    const vals = series.map((p) => p.v).concat(projected != null ? [projected] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 10) { const m = (hi + lo) / 2; lo = m - 5; hi = m + 5; }
+    lo = Math.max(0, Math.floor(lo - 2)); hi = Math.min(110, Math.ceil(hi + 2));
+    const L = 20, R = projected != null ? w - 8 : w - 6, T = 6, B = hgt - 18;
+    const xEnd = projected != null ? L + (R - L) * 0.78 : R;
+    const t0 = series[0]?.t ?? Date.now(), t1 = Date.now();
+    const x = (t) => (t1 === t0 ? xEnd : L + ((t - t0) / (t1 - t0)) * (xEnd - L));
+    const y = (v) => B - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (B - T);
+    const pts = series.map((p) => [x(p.t), y(p.v)]);
+    const d = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join(" ");
+    const guides = scale.filter((r) => /^[A-D]$/.test(r.letter) && r.min > lo && r.min < hi).map((r) => [
+      K.svg("line", { x1: L, x2: w, y1: y(r.min), y2: y(r.min), class: "spark__guide" }),
+      K.svg("text", { x: 2, y: y(r.min) + 3, class: "spark__tick" }, r.letter)]);
+    const last = pts[pts.length - 1];
+    const fmtD = (t) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
+    return h("div", { class: "spark" },
+      K.svg("svg", { viewBox: `0 0 ${w} ${hgt}`, role: "img", "aria-label": `Grade trend from ${series[0]?.v.toFixed(1)}% to ${last ? series[series.length - 1].v.toFixed(1) : ""}%` },
+        guides,
+        pts.length > 1 ? K.svg("path", { d: `${d} L${last[0].toFixed(1)} ${B} L${pts[0][0].toFixed(1)} ${B} Z`, class: "spark__area", style: `fill:${color}` }) : null,
+        pts.length > 1 ? K.svg("path", { d, class: "spark__line", style: `stroke:${color}` }) : null,
+        projected != null && last ? [K.svg("path", { d: `M${last[0]} ${last[1]} L${R} ${y(projected)}`, class: "spark__proj", style: `stroke:${color}` }),
+          K.svg("circle", { cx: R, cy: y(projected), r: 3.5, class: "spark__hollow", style: `stroke:${color}` })] : null,
+        last ? K.svg("circle", { cx: last[0], cy: last[1], r: 3.5, style: `fill:${color}` }) : null),
+      h("div", { class: "spark__axis" }, h("span", {}, series.length > 1 ? fmtD(series[0].t) : ""), h("span", {}, "Today"), projected != null ? h("span", {}, "What-if") : null));
+  }
+
+  function gradesOverview(ctx, state) {
+    const s = st();
+    const cfg = S();
+    const G = window.CommonsGrades;
+    const courses = visibleCourses();
+    const r = G.computeGpa(gpaRows(), cfg);
+    const f2 = (n) => (n == null ? "—" : n.toFixed(2));
+    const whatIf = state.mode === "whatif";
+    const hasPrior = (cfg.gpaPrior?.credits || 0) > 0;
+
+    const trendBox = h("div", { class: "gtile__chart" }, h("div", { class: "skeleton", style: { height: "72px" } }));
+    const trendNum = h("strong", { class: "gtile__num" }, "—");
+    const trendSub = h("span", { class: "gtile__sub" }, "Loading your classes…");
+    const tiles = h("div", { class: "gtiles" },
+      h("button", { class: "gtile", type: "button", onclick: () => { state.tab = "gpa"; ctx.render(); } },
+        h("span", { class: "gtile__label" }, "This term GPA"), h("strong", { class: "gtile__num" }, f2(r.term)),
+        h("span", { class: "gtile__sub" }, r.weighted != null && r.weighted !== r.term ? `${f2(r.weighted)} weighted` : "Unweighted, 4.0 scale")),
+      h("button", { class: "gtile", type: "button", onclick: () => { state.tab = "gpa"; ctx.render(); } },
+        h("span", { class: "gtile__label" }, "Cumulative GPA"), h("strong", { class: "gtile__num" }, hasPrior ? f2(r.cumulative) : "—"),
+        h("span", { class: "gtile__sub" }, hasPrior ? `With ${cfg.gpaPrior.credits} earlier credits` : "Add past terms in GPA")),
+      h("div", { class: "gtile gtile--wide" },
+        h("div", { class: "gtile__row" }, h("div", {}, h("span", { class: "gtile__label" }, "Average across classes"), trendNum, trendSub)),
+        trendBox));
+
+    const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Show" }, ...[["real", "Real grades"], ["whatif", "What-if"]].map(([k, l]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String((state.mode || "real") === k), onclick: () => { state.mode = k; ctx.render(); } }, l)));
+    const anyWi = Object.values(state.overrides).some((o) => Object.keys(o).length);
+
+    const loads = [];
+    const cards = courses.map((c) => {
+      const id = String(c.id), color = s.color(id), g = s.grade(id);
+      const ov = state.overrides[id] || {};
+      const edited = Object.keys(ov).length > 0;
+      const pctEl = h("span", { class: "gcard__pct" }, g ? fmtPct(g.pct) : "—");
+      const letterEl = h("span", { class: "gcard__letter" }, g ? (g.letter || letterOf(g.pct)) : "");
+      const lbl = h("span", { class: "gcard__lbl" }, "Current grade");
+      const chart = h("div", { class: "gcard__chart" }, h("div", { class: "skeleton", style: { height: "96px" } }));
+      const goalBox = h("div", { class: "gcard__goal" });
+      const open = () => ctx.go("grades", { course: id });
+      const card = h("article", { class: `gcard${whatIf && edited ? " wi-on" : ""}`, style: { "--cc": color }, tabindex: "0", "aria-label": `${s.short(id)} grade`,
+        onclick: (e) => { if (!e.target.closest("button,input,a,form")) open(); },
+        onkeydown: (e) => { if (e.key === "Enter" && e.target === card) open(); } },
+        h("div", { class: "gcard__top" }, dot(id), h("strong", { class: "gcard__name" }, s.short(id)),
+          h("button", { class: "iconbtn", type: "button", "aria-label": `What-if for ${s.short(id)}`, title: "Try scores", onclick: open }, K.icon("arrowRight", 15))),
+        h("div", { class: "gcard__score" }, h("div", {}, pctEl, lbl), letterEl),
+        chart, goalBox);
+
+      const paintGoal = (cur, groups, weighted) => {
+        const goal = cfg.gradeGoals?.[id];
+        if (goal == null || goal === "") {
+          const input = h("input", { class: "input", type: "number", min: 0, max: 150, step: 0.5, placeholder: "90", "aria-label": `Goal for ${s.short(id)}, percent` });
+          const form = h("form", { class: "gcard__goalform", hidden: true, onsubmit: (e) => { e.preventDefault(); if (input.value === "") return; Commons.save({ gradeGoals: { ...S().gradeGoals, [id]: Number(input.value) } }).then(() => ctx.render()); } },
+            input, h("span", { class: "muted" }, "%"), h("button", { class: "btn small", type: "submit" }, "Set"));
+          const btn = h("button", { class: "gcard__setgoal", type: "button", onclick: () => { btn.hidden = true; form.hidden = false; input.focus(); } }, K.icon("target", 15), "Set a goal");
+          goalBox.replaceChildren(btn, form);
+          return;
+        }
+        const reached = cur != null && cur >= goal;
+        const frac = cur == null ? 0 : Math.max(0, Math.min(1, cur / goal));
+        let need = "";
+        if (!reached && groups) {
+          const n = G.neededFor(goal, groups, weighted, edited && whatIf ? ov : {});
+          need = n.impossible ? "Out of reach with what's left" : n.none ? "Everything's graded" : n.pct > 100 ? `Needs extra credit on the ${n.count} left` : `Average ${n.pct.toFixed(0)}% on the ${n.count} left`;
+        }
+        goalBox.replaceChildren(
+          h("div", { class: "gcard__bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)), "aria-label": `Progress to ${goal}% goal` },
+            h("i", { style: { width: `${(frac * 100).toFixed(1)}%` } })),
+          h("div", { class: "gcard__goaltext" },
+            h("span", {}, reached ? h("b", {}, `Goal reached: ${goal}%${letterOf(goal) ? ` (${letterOf(goal)})` : ""}`) : [`${Math.round(frac * 100)}% of the way to `, h("b", {}, `${goal}%${letterOf(goal) ? ` (${letterOf(goal)})` : ""}`)]),
+            need ? h("span", { class: "muted" }, need) : null),
+          h("button", { class: "linkbtn gcard__editgoal", type: "button", onclick: () => { const g2 = { ...S().gradeGoals }; delete g2[id]; Commons.save({ gradeGoals: g2 }).then(() => ctx.render()); } }, "Change goal"));
+      };
+      paintGoal(g?.pct ?? null);
+
+      loads.push(loadCourseGrades(id).then(({ groups, weighted }) => {
+        const series = courseSeries(groups, weighted);
+        const real = G.totalScore(groups, weighted) ?? g?.pct ?? null;
+        const proj = whatIf && edited ? G.totalScore(groups, weighted, ov) : null;
+        const cur = proj ?? real;
+        pctEl.textContent = fmtPct(cur);
+        letterEl.textContent = cur == null ? "" : letterOf(cur);
+        lbl.textContent = proj != null ? `What-if, ${proj - real >= 0 ? "+" : ""}${(proj - real).toFixed(1)} from real` : whatIf ? "No what-if scores yet" : "Current grade";
+        chart.replaceChildren(spark(series, { color, projected: proj }));
+        paintGoal(cur, groups, weighted);
+        return series;
+      }).catch(() => { chart.replaceChildren(h("div", { class: "spark spark--empty" }, "Couldn't load assignments")); return []; }));
+      return card;
+    });
+
+    Promise.all(loads).then((all) => {
+      const lists = all.filter((x) => x.length);
+      if (!lists.length) { trendSub.textContent = "No graded work yet"; trendBox.replaceChildren(); return; }
+      const times = [...new Set(lists.flatMap((l) => l.map((p) => p.t)))].sort((a, b) => a - b);
+      const at = (l, t) => { let v = null; for (const p of l) { if (p.t <= t) v = p.v; else break; } return v; };
+      const avg = times.map((t) => { const v = lists.map((l) => at(l, t)).filter((x) => x != null); return { t, v: v.reduce((a, b) => a + b, 0) / v.length }; });
+      const now = avg[avg.length - 1].v;
+      const then = avg.filter((p) => p.t <= Date.now() - 14 * 864e5).pop()?.v;
+      trendNum.textContent = fmtPct(now);
+      trendSub.replaceChildren(then == null ? `${letterOf(now)} average` : h("span", { class: now - then >= 0 ? "up" : "down" }, `${now - then >= 0 ? "▲" : "▼"} ${Math.abs(now - then).toFixed(1)} in two weeks`));
+      trendBox.replaceChildren(spark(avg, { color: "var(--c-accent)", hgt: 80 }));
+    });
+
+    return h("div", { class: "gov" }, tiles,
+      h("div", { class: "gov__head" }, h("h2", {}, "Your classes"), seg,
+        whatIf && !anyWi ? h("span", { class: "muted small" }, "Open a class to type what-if scores; they show up here.") : null),
+      courses.length ? h("div", { class: "gcards" }, ...cards) : h("p", { class: "empty" }, s.status === "loading" ? "Loading…" : "No courses yet."));
+  }
+
   views.grades = function (ctx) {
     const s = st();
     const courses = visibleCourses();
-    const state = ctx.state.grades ||= { tab: "whatif", course: null, overrides: {}, goal: {} };
+    const state = ctx.state.grades ||= { tab: "overview", mode: "real", course: null, overrides: {}, goal: {} };
     if (ctx.params.course) { state.course = String(ctx.params.course); state.tab = "whatif"; ctx.params.course = null; }
     if (!state.course || !courses.some((c) => String(c.id) === state.course)) state.course = courses[0] ? String(courses[0].id) : null;
     const ink = h("span", { class: "tabs__ink", "aria-hidden": "true" });
     const tabs = h("div", { class: "tabs ink", role: "tablist", "aria-label": "Grades" });
     const body = h("div");
     const paint = () => {
-      tabs.replaceChildren(...[["whatif", "What-if"], ["gpa", "GPA"]].map(([k, l]) =>
+      tabs.replaceChildren(...[["overview", "Overview"], ["whatif", "What-if"], ["gpa", "GPA"]].map(([k, l]) =>
         h("button", { class: "tab", role: "tab", type: "button", "aria-selected": String(state.tab === k), onclick: () => { if (state.tab !== k) { state.tab = k; paint(); } } }, l)), ink);
       ctx.slideInk(tabs, ink);
       if (state.tab === "gpa") { body.replaceChildren(gpaPanel()); return; }
+      if (state.tab === "overview") { body.replaceChildren(gradesOverview({ ...ctx, render: paint }, state)); return; }
       if (!courses.length) { body.replaceChildren(s.status === "loading" ? skeletonRows() : h("p", { class: "empty" }, "No courses yet.")); return; }
       const list = h("nav", { class: "wi__courses", "aria-label": "Courses" }, ...courses.map((c) => {
         const id = String(c.id), g = s.grade(id), edited = Object.keys(state.overrides[id] || {}).length;
@@ -418,7 +761,7 @@
     };
     paint();
     return h("div", { class: "page" }, statusBanner(),
-      h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Grades"), h("p", { class: "sub" }, "Try scores before they happen, and see what you need to hit your goal."))),
+      h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Grades"), h("p", { class: "sub" }, "See where every class stands, try scores, and track your goals."))),
       tabs, body);
   };
 
@@ -505,6 +848,85 @@
       h("section", { class: "card notes" }, h("div", { class: "notes__list" }, search, listBox), editor));
   };
 
+
+  // A reorderable list: drag the handle (or use the arrows), and an eye to show or hide.
+  function sortList(items, { onOrder, onToggle, label }) {
+    const ul = h("ul", { class: "sortlist", "aria-label": label });
+    let drag = null;
+    const ids = () => [...ul.children].map((li) => li.dataset.id);
+    items.forEach((it, i) => {
+      const li = h("li", { class: `sortlist__item${it.hidden ? " off" : ""}`, draggable: "true", "data-id": it.id },
+        h("span", { class: "hs__grip", "aria-hidden": "true" }, K.icon("grip", 14)),
+        it.dot ? h("span", { class: "cdot", style: { "--dot": it.dot } }) : null,
+        h("span", { class: "sortlist__label" }, it.label),
+        it.extra || null,
+        h("span", { class: "hs__acts" },
+          h("button", { class: "iconbtn", type: "button", "aria-label": `Move ${it.name || it.label} up`, disabled: i === 0 || null, onclick: () => { const o = ids(); o.splice(i, 1); o.splice(i - 1, 0, it.id); onOrder(o); } }, K.icon("up", 14)),
+          h("button", { class: "iconbtn", type: "button", "aria-label": `Move ${it.name || it.label} down`, disabled: i === items.length - 1 || null, onclick: () => { const o = ids(); o.splice(i, 1); o.splice(i + 1, 0, it.id); onOrder(o); } }, K.icon("down", 14)),
+          h("button", { class: "iconbtn", type: "button", "aria-pressed": String(!it.hidden), "aria-label": `${it.hidden ? "Show" : "Hide"} ${it.name || it.label}`, title: it.hidden ? "Hidden" : "Shown", onclick: () => onToggle(it.id, !!it.hidden) }, K.icon(it.hidden ? "eyeOff" : "eye", 15))));
+      li.addEventListener("dragstart", (e) => { if (e.target.closest("input")) return e.preventDefault(); drag = li; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", it.id); requestAnimationFrame(() => li.classList.add("dragging")); });
+      li.addEventListener("dragend", () => { li.classList.remove("dragging"); if (drag) { drag = null; onOrder(ids()); } });
+      ul.append(li);
+    });
+    ul.addEventListener("dragover", (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      const after = [...ul.children].find((c) => c !== drag && e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+      if (after) { if (drag.nextSibling !== after) ul.insertBefore(drag, after); } else if (ul.lastElementChild !== drag) ul.append(drag);
+    });
+    ul.addEventListener("drop", (e) => e.preventDefault());
+    return ul;
+  }
+
+  const RAIL_NAMES = { overview: "Home", calendar: "Calendar", inbox: "Inbox", grades: "Grades", focus: "Focus", notes: "Notes" };
+  function layoutTab(ctx, cfg, sw) {
+    const s = st();
+    const title = h("input", { class: "input", type: "text", maxLength: 24, value: cfg.brandName ?? "Commons", placeholder: "Commons", "aria-label": "Sidebar title", style: { width: "160px" } });
+    title.addEventListener("change", () => Commons.save({ brandName: title.value.trim() || "Commons" }));
+    const seg = (key, opts, labelText) => h("div", { class: "seg small", role: "radiogroup", "aria-label": labelText }, ...opts.map(([k, l]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String((cfg[key] || opts[0][0]) === k), onclick: () => Commons.save({ [key]: k }) }, l)));
+    const round = h("input", { type: "range", min: 0, max: 20, step: 1, value: cfg.roundness ?? 8, "aria-label": "Corner roundness" });
+    round.addEventListener("change", () => Commons.save({ roundness: Number(round.value) }));
+    const field = (label, hint, control) => h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, label), hint ? h("span", {}, hint) : null), control);
+
+    const railOrder = [...new Set([...(cfg.railOrder || []), ...Object.keys(RAIL_NAMES)])].filter((k) => RAIL_NAMES[k]);
+    const railHidden = new Set(cfg.railHidden || []);
+    const links = sortList(railOrder.map((k) => ({ id: k, label: RAIL_NAMES[k], hidden: railHidden.has(k) })), {
+      label: "Sidebar links",
+      onOrder: (o) => Commons.save({ railOrder: o }),
+      onToggle: (id, show) => Commons.save({ railHidden: show ? [...railHidden].filter((x) => x !== id) : [...railHidden, id] }),
+    });
+
+    const hidC = new Set((cfg.hiddenCourses || []).map(String));
+    const courses = sortList(s.orderedCourses().map((c) => {
+      const id = String(c.id);
+      const nick = h("input", { class: "input sortlist__nick", type: "text", value: cfg.cardNicknames?.[id] || "", placeholder: s.short(id), "aria-label": `Name for ${s.short(id)}`, title: c.name });
+      nick.addEventListener("change", () => { const n = { ...S().cardNicknames }; if (nick.value.trim()) n[id] = nick.value.trim(); else delete n[id]; Commons.save({ cardNicknames: n }); });
+      return { id, label: nick, name: s.short(id), dot: s.color(id), hidden: hidC.has(id) };
+    }), {
+      label: "Courses",
+      onOrder: (o) => Commons.save({ courseOrder: o }),
+      onToggle: (id, show) => Commons.save({ hiddenCourses: show ? [...hidC].filter((x) => x !== id) : [...hidC, id] }),
+    });
+
+    return [
+      h("div", { class: "card" },
+        sw("showBrand", "Show the Commons logo", "The mark and title at the top of the sidebar."),
+        field("Sidebar title", null, title),
+        sw("railCounts", "Number badges", "Due-today and unread counts in the sidebar."),
+        sw("showCourses", "Courses in the sidebar")),
+      h("div", { class: "card" }, h("div", { class: "card__head" }, h("h3", {}, "Sidebar links"), h("span", { class: "muted small" }, "Drag to reorder")), links),
+      s.data.courses.length ? h("div", { class: "card" }, h("div", { class: "card__head" }, h("h3", {}, "Courses"), h("span", { class: "muted small" }, "Drag, rename or hide")), courses) : null,
+      h("div", { class: "card" },
+        sw("showGreeting", "Greeting on Home"),
+        field("To-do style", null, seg("todoStyle", [["list", "List"], ["cards", "Cards"]], "To-do style")),
+        field("Spacing", null, seg("density", [["comfortable", "Comfortable"], ["compact", "Compact"]], "Spacing")),
+        field("Corner roundness", null, round),
+        field("Home sections", "Move, hide or add sections like Progress and Focus.",
+          h("button", { class: "btn small ghost", type: "button", onclick: () => { ctx.closeSettings(); ctx.go("overview", { customize: true }); } }, K.icon("layout", 14), "Arrange Home"))),
+    ];
+  }
+
   // ---------------- settings popup ----------------
   function settingsDialog(ctx, startTab = "look") {
     const T = CommonsThemes.THEMES;
@@ -519,7 +941,7 @@
     const paint = () => {
       const cfg = S();
       const active = CommonsThemes.resolve(cfg);
-      tabsEl.replaceChildren(...[["look", "Appearance"], ["general", "General"]].map(([k, l]) =>
+      tabsEl.replaceChildren(...[["look", "Appearance"], ["layout", "Layout"], ["general", "General"]].map(([k, l]) =>
         h("button", { class: "tab", role: "tab", type: "button", "aria-selected": String(tab === k), onclick: () => { tab = k; paint(); } }, l)));
       if (tab === "look") {
         const auto = cfg.themeSchedule === "system";
@@ -549,6 +971,8 @@
             h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Accent colour")),
               h("span", { style: { display: "flex", gap: "8px", alignItems: "center" } }, cfg.accentColor ? h("button", { class: "linkbtn", type: "button", onclick: () => Commons.save({ accentColor: "" }) }, "Reset") : null, accent)),
             h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Font"), sample, info.note ? h("span", { class: "font-note" }, info.note) : null), font)));
+      } else if (tab === "layout") {
+        body.replaceChildren(...layoutTab(ctx, cfg, sw));
       } else {
         body.replaceChildren(
           h("div", { class: "card" },
