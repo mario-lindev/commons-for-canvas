@@ -25,6 +25,12 @@
   };
 
   // ---------- DOM helpers ----------
+  // Turn extension-authored SVG markup into nodes without innerHTML (Firefox's add-on review prefers this).
+  function svgNode(markup) {
+    const doc = new DOMParser().parseFromString(markup.includes("xmlns") ? markup : markup.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'), "image/svg+xml");
+    return document.importNode(doc.documentElement, true);
+  }
+
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -32,7 +38,7 @@
       if (k === "class") el.className = v;
       else if (k === "style" && typeof v === "object") for (const [sk, sv] of Object.entries(v)) sk.startsWith("--") ? el.style.setProperty(sk, sv) : (el.style[sk] = sv);
       else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
-      else if (k === "html") el.innerHTML = v; // only ever used with trusted, extension-authored markup
+      else if (k === "html") el.append(svgNode(v)); // extension-authored SVG only, parsed rather than injected
       else el.setAttribute(k, v === true ? "" : v);
     }
     for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));

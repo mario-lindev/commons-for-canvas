@@ -532,15 +532,23 @@
         autoEl.addEventListener("change", () => Commons.save({ themeSchedule: autoEl.checked ? "system" : "fixed" }));
         const accent = h("input", { type: "color", value: cfg.accentColor || active.accent, "aria-label": "Accent colour" });
         accent.addEventListener("change", () => Commons.save({ accentColor: accent.value }));
-        const font = h("select", { class: "select", "aria-label": "Font" }, ...["", "DM Sans", "Lexend", "Atkinson Hyperlegible", "IBM Plex Sans", "Nunito", "Source Serif 4"].map((f) =>
-          h("option", { value: f, ...((cfg.customFont || "") === f ? { selected: true } : {}) }, f || "Inter")));
-        font.addEventListener("change", () => Commons.save({ customFont: font.value }));
+        // Fonts grouped by feel. Anything typed on the full settings page (any Google Font) shows as "Other".
+        const TF = CommonsThemes;
+        const cur = TF.fontInfo(cfg.customFont).name;
+        const groups = [...new Set(TF.FONTS.map((f) => f.group))];
+        const font = h("select", { class: "select", "aria-label": "Font" },
+          ...groups.map((g) => h("optgroup", { label: g }, ...TF.FONTS.filter((f) => f.group === g).map((f) =>
+            h("option", { value: f.name === "Inter" ? "" : f.name, ...(cur === f.name ? { selected: true } : {}) }, f.name)))),
+          TF.FONTS.some((f) => f.name === cur) ? null : h("optgroup", { label: "Other" }, h("option", { value: cfg.customFont, selected: true }, cur)));
+        const info = TF.fontInfo(cfg.customFont);
+        const sample = h("span", { class: "font-sample", style: { fontFamily: TF.fontFamily(cfg.customFont) } }, "Homework 12 is due tomorrow at 11:59 PM");
+        font.addEventListener("change", () => { TF.loadFont(font.value, document); sample.style.fontFamily = TF.fontFamily(font.value); Commons.save({ customFont: font.value }); });
         body.replaceChildren(gallery,
           h("div", { class: "card" },
             h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Match my device"), h("span", {}, "Light by day, dark when your device is dark.")), autoEl),
             h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Accent colour")),
               h("span", { style: { display: "flex", gap: "8px", alignItems: "center" } }, cfg.accentColor ? h("button", { class: "linkbtn", type: "button", onclick: () => Commons.save({ accentColor: "" }) }, "Reset") : null, accent)),
-            h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Font")), font)));
+            h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Font"), sample, info.note ? h("span", { class: "font-note" }, info.note) : null), font)));
       } else {
         body.replaceChildren(
           h("div", { class: "card" },

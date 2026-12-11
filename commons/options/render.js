@@ -74,10 +74,17 @@
         return field(c.label, h("div", { class: "inline" }, col, on), c.hint, id);
       }
       case "font": {
-        const list = h("datalist", { id: id + "l" }, ...c.options.filter(Boolean).map((f) => h("option", { value: f })));
-        const input = h("input", { type: "text", id, list: id + "l", value: v || "", placeholder: "Inter, or any Google Font" });
+        // Pick from the list, or type any Google Font. System fonts (San Francisco, Segoe UI) load nothing.
+        const T = CommonsThemes;
+        const list = h("datalist", { id: id + "l" }, ...T.FONTS.map((f) => h("option", { value: f.name }, f.group)));
+        const input = h("input", { type: "text", id, list: id + "l", value: v || "", placeholder: "Inter" });
+        const sample = h("p", { class: "font-sample" }, "Homework 12 is due tomorrow at 11:59 PM");
+        const note = h("p", { class: "hint" });
+        const paint = (name) => { T.loadFont(name, document); sample.style.fontFamily = T.fontFamily(name); note.textContent = T.fontInfo(name).note || "Pick one, or type any family from fonts.google.com."; };
+        paint(v);
+        input.addEventListener("input", () => paint(input.value.trim()));
         input.addEventListener("change", () => save({ [c.key]: input.value.trim() }));
-        return field(c.label, h("div", {}, input, list), "Type any family from fonts.google.com.", id);
+        return h("div", { class: "field stack" }, h("label", { for: id }, c.label), h("div", { class: "inline" }, input, list), sample, note);
       }
       case "themes": {
         const wrap = h("div", { class: "presets", role: "radiogroup", "aria-label": c.label });

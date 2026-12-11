@@ -25,7 +25,8 @@
   for (const s of CommonsSchema.SECTIONS) {
     nav.append(h("li", {}, (() => {
       const a = h("a", { href: `#${s.id}`, "data-id": s.id });
-      a.innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${ICONS[s.icon] || ""}</svg>`;
+      const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${ICONS[s.icon] || ""}</svg>`, "image/svg+xml");
+      a.append(document.importNode(doc.documentElement, true));
       a.append(h("span", {}, s.title));
       return a;
     })()));

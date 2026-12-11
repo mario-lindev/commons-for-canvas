@@ -151,18 +151,9 @@
         css += `:root{--ic-brand-primary:${s.accentColor};--ic-brand-button--primary-bgd:${s.accentColor};--ic-link-color:${s.accentColor};}
 .btn-primary,.Button--primary,button.btn-primary{background:${s.accentColor}!important;border-color:${s.accentColor}!important;}\n`;
       }
-      if (s.customFont) {
-        const fam = s.customFont.replace(/[^\w\s-]/g, "");
-        let link = document.getElementById("commons-font");
-        const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam).replace(/%20/g, "+")}:wght@400;500;600;700&display=swap`;
-        if (!link) {
-          link = document.createElement("link");
-          link.id = "commons-font"; link.rel = "stylesheet";
-          (document.head || document.documentElement).append(link);
-        }
-        if (link.href !== href) link.href = href;
-        css += `body, button, input, select, textarea, h1, h2, h3, h4, h5, h6, [class*="css-"] { font-family: "${fam}", "Lato Extended", Lato, system-ui, sans-serif !important; }\n`;
-      } else document.getElementById("commons-font")?.remove();
+      // Font for Canvas pages: the skin reads --cm-font; system fonts (San Francisco, Segoe UI) load nothing.
+      css += `:root { --cm-font: ${CommonsThemes.fontFamily(s.customFont)}; }\n`;
+      CommonsThemes.loadFont(s.customFont, document);
       if (s.fontScale && s.fontScale !== 100) css += `html { font-size: ${s.fontScale}% !important; } body { zoom: ${s.fontScale / 100}; }\n`;
       if (s.roundness !== 8) {
         const r = Math.max(0, Math.min(28, Number(s.roundness) || 0));

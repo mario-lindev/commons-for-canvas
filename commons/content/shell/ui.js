@@ -39,7 +39,8 @@
     const s = document.createElement("span");
     s.className = "i";
     s.setAttribute("aria-hidden", "true");
-    s.innerHTML = `<svg viewBox="0 0 20 20" width="${size}" height="${size}">${ICONS[name] || ""}</svg>`;
+    const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="${size}" height="${size}">${ICONS[name] || ""}</svg>`, "image/svg+xml");
+    s.append(document.importNode(doc.documentElement, true));
     return s;
   }
 

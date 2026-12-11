@@ -45,13 +45,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
     });
   }
 
-  function fontLink() {
-    const fam = S().customFont || "Inter";
-    let link = document.getElementById("commons-shell-font");
-    const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam).replace(/%20/g, "+")}:wght@400;500;600;700&display=swap`;
-    if (!link) { link = document.createElement("link"); link.id = "commons-shell-font"; link.rel = "stylesheet"; document.head.append(link); }
-    if (link.href !== href) link.href = href;
-  }
+  function fontLink() { CommonsThemes.loadFont(S().customFont, document); }
 
   function lum(hex) {
     const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || "");
@@ -63,12 +57,12 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
   function applyTheme() {
     if (!app) return;
     const t = CommonsThemes.resolve(S());
-    const fam = (S().customFont || "Inter").replace(/[^\w\s-]/g, "");
+
     const lightRail = lum(t.rail) > 0.55;
     const rail = lightRail
       ? `--c-railActive:${t.surface};--c-railHover:color-mix(in oklab,${t.railInk} 6%,transparent);--c-railLine:color-mix(in oklab,${t.railInk} 10%,transparent);`
       : `--c-railActive:color-mix(in oklab,${t.railInk} 14%,transparent);--c-railHover:color-mix(in oklab,${t.railInk} 8%,transparent);--c-railLine:color-mix(in oklab,${t.railInk} 12%,transparent);`;
-    app.setAttribute("style", CommonsThemes.cssVars(t) + rail + `--c-font:"${fam}";`);
+    app.setAttribute("style", CommonsThemes.cssVars(t) + rail + `--c-font:${CommonsThemes.fontFamily(S().customFont)};`);
     app.classList.toggle("dark", t.mode === "dark");
     app.classList.toggle("collapsed", !!S().railCollapsed);
     fontLink();

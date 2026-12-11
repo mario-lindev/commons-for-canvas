@@ -39,7 +39,7 @@ Firefox only installs add-ons permanently once Mozilla has signed them. Which st
 - **Home:** what's due today, coming up and done, with check-off that syncs to Canvas, steps, time estimates and notes on any task.
 - **Grades:** what-if scores for every assignment, the average you need to hit a goal, and an unweighted, weighted and cumulative GPA calculator.
 - **Focus:** a focus timer with breaks that keeps running while you move around Canvas.
-- **Themes:** light and dark themes applied to Canvas's own pages, not just the sidebar.
+- **Themes and fonts:** light and dark themes applied to Canvas's own pages, not just the sidebar, and 29 fonts including San Francisco, Roc Grotesk (when installed), Satoshi and Geist.
 - **Shorter course names, a cleaner sidebar and ⌘K search** across tasks, courses and pages.
 
 ## Repo layout

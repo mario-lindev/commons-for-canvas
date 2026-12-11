@@ -312,6 +312,10 @@ kbd { padding: 0 6px; border: 1px solid var(--c-line); border-radius: 4px; backg
 .count.focus-time { font-variant-numeric: tabular-nums; background: color-mix(in oklab, var(--c-accent) 14%, transparent); color: var(--c-accent); }
 @media (prefers-reduced-motion: reduce) { .ring__prog, .row__more { transition: none; } }
 
+.field__text .font-sample { font-size: 16px; line-height: 22px; color: var(--c-ink); margin-top: 6px; }
+.field__text .font-note { font-size: 12px; line-height: 16px; color: var(--c-muted); max-width: 340px; }
+.modal .select optgroup { font-weight: 600; }
+
 /* ---------- notes ---------- */
 .notes { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 560px; overflow: hidden; }
 .notes__list { border-right: 1px solid var(--c-line); display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklab, var(--c-raised) 40%, var(--c-surface)); }

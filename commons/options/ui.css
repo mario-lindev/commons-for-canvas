@@ -169,3 +169,7 @@ input[type=color]:disabled { opacity: .4; cursor: not-allowed; }
 .site-card { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--raised); font-size: 13px; }
 .site-card p { margin: 0; }
 .site-card .connect__row { margin-top: 2px; }
+
+/* font picker */
+.font-sample { margin: 2px 0 0; font-size: 17px; line-height: 24px; color: var(--ink); }
+#customFont, [list$="l"] { min-width: 220px; }

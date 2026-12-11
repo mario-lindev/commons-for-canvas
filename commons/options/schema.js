@@ -2,7 +2,6 @@
 (function (root) {
   const themeOptions = (mode) => () => Object.entries(CommonsThemes.THEMES).filter(([, t]) => !mode || t.mode === mode).map(([k, t]) => [k, t.name]);
   const paletteOptions = () => [["", "Keep Canvas colours"], ...Object.keys(CommonsSettings.CARD_PALETTES).map((k) => [k, k[0].toUpperCase() + k.slice(1)])];
-  const FONTS = ["", "DM Sans", "Poppins", "Rubik", "Nunito", "Outfit", "Lexend", "Atkinson Hyperlegible", "IBM Plex Sans", "Source Serif 4", "Merriweather", "JetBrains Mono"];
 
   const SECTIONS = [
     {
@@ -31,7 +30,7 @@
         ] },
         { title: "Style", controls: [
           { key: "accentColor", type: "color-opt", label: "Accent colour", hint: "Buttons and links. Leave off to keep your school's colour." },
-          { key: "customFont", type: "font", label: "Font", options: FONTS },
+          { key: "customFont", type: "font", label: "Font" },
           { key: "fontScale", type: "range", label: "Text size", min: 85, max: 125, step: 5, unit: "%" },
           { key: "roundness", type: "range", label: "Corner roundness", min: 0, max: 24, step: 1, unit: "px" },
           { key: "fullWidth", type: "toggle", label: "Use the full window width" },
@@ -124,5 +123,5 @@
     },
   ];
 
-  root.CommonsSchema = { SECTIONS, FONTS };
+  root.CommonsSchema = { SECTIONS };
 })(typeof self !== "undefined" ? self : globalThis);

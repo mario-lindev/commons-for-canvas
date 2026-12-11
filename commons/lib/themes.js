@@ -58,7 +58,7 @@
 :root{${cssVars(t, "--cm-")}--ic-link-color:${t.accent};--ic-brand-primary:${t.accent};--ic-brand-button--primary-bgd:${t.accent};--ic-brand-font-color-dark:${t.ink};
 --ic-brand-global-nav-bgd:${t.rail};--ic-brand-global-nav-ic-icon-svg-fill:${t.railInk};--ic-brand-global-nav-menu-item__text-color:${t.railInk};}
 html,body{background:var(--cm-bg)!important;color:var(--cm-ink)!important;-webkit-font-smoothing:antialiased;}
-body,body :not(i):not([class*="icon"]):not(code):not(pre):not(kbd):not(.fa):not([class*="Icon"]){font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif!important;}
+body,body :not(i):not([class*="icon"]):not(code):not(pre):not(kbd):not(.fa):not([class*="Icon"]){font-family:var(--cm-font,"Inter",system-ui,-apple-system,"Segoe UI",sans-serif)!important;}
 #application,#wrapper,#main,#content,#content-wrapper,#not_right_side,#right-side-wrapper,#right-side,#left-side,.ic-Layout-contentMain,.ic-app-main-content,
 .ic-app-nav-toggle-and-crumbs,.ic-app-crumbs,#breadcrumbs,#section-tabs,.section-tabs,#course_show_secondary,.ic-Dashboard-header__layout,#dashboard_header_container,
 .ic-Dashboard-header,.planner-app,#dashboard-planner,.PlannerApp,.PlannerHeader,.ic-Layout-wrapper,.ic-Layout-columns,#modules,#course_home_content,
@@ -150,5 +150,71 @@ html.commons-darkfix input::placeholder,html.commons-darkfix textarea::placehold
 `;
   }
 
-  root.CommonsThemes = { THEMES, TOKEN_KEYS, TOKEN_LABELS, resolve, cssVars, canvasSkin, wantsDark, inSchedule };
+
+  /* ---------- fonts ----------
+   * One list for the app, Canvas pages, the popup and the settings page.
+   * kind: google / fontshare (free, loaded on demand), system (already on the device, nothing to load),
+   * local (a font you may own; falls back to a free look-alike that is loaded). */
+  const G = "google", FS = "fontshare", SYS = "system", LOCAL = "local";
+  const FONTS = [
+    { name: "Inter", group: "Clean", kind: G },
+    { name: "San Francisco", group: "Clean", kind: SYS, stack: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", "Helvetica Neue"', note: "Apple's own font. Shows on Mac, iPhone and iPad; other computers use their system font." },
+    { name: "Geist", group: "Clean", kind: G },
+    { name: "Satoshi", group: "Clean", kind: FS, slug: "satoshi" },
+    { name: "General Sans", group: "Clean", kind: FS, slug: "general-sans" },
+    { name: "Switzer", group: "Clean", kind: FS, slug: "switzer" },
+    { name: "Helvetica", group: "Clean", kind: SYS, stack: '"Helvetica Neue", Helvetica, Arial' },
+    { name: "Segoe UI", group: "Clean", kind: SYS, stack: '"Segoe UI Variable Text", "Segoe UI"', note: "Windows' own font. Other computers use their system font." },
+    { name: "Roc Grotesk", group: "Bold & modern", kind: LOCAL, stack: '"Roc Grotesk", "roc-grotesk"', fallback: "Cabinet Grotesk", note: "Roc Grotesk is a paid font: it's used if it's installed on your computer, otherwise the free Cabinet Grotesk, which looks close." },
+    { name: "Cabinet Grotesk", group: "Bold & modern", kind: FS, slug: "cabinet-grotesk" },
+    { name: "Clash Grotesk", group: "Bold & modern", kind: FS, slug: "clash-grotesk" },
+    { name: "Space Grotesk", group: "Bold & modern", kind: G },
+    { name: "Bricolage Grotesque", group: "Bold & modern", kind: G },
+    { name: "Instrument Sans", group: "Bold & modern", kind: G },
+    { name: "Plus Jakarta Sans", group: "Friendly", kind: G },
+    { name: "Manrope", group: "Friendly", kind: G },
+    { name: "Figtree", group: "Friendly", kind: G },
+    { name: "Outfit", group: "Friendly", kind: G },
+    { name: "Poppins", group: "Friendly", kind: G },
+    { name: "DM Sans", group: "Friendly", kind: G },
+    { name: "Nunito", group: "Friendly", kind: G },
+    { name: "Lexend", group: "Easy to read", kind: G },
+    { name: "Atkinson Hyperlegible", group: "Easy to read", kind: G },
+    { name: "IBM Plex Sans", group: "Easy to read", kind: G },
+    { name: "Source Serif 4", group: "Serif", kind: G },
+    { name: "Newsreader", group: "Serif", kind: G },
+    { name: "Fraunces", group: "Serif", kind: G },
+    { name: "JetBrains Mono", group: "Mono", kind: G },
+    { name: "Geist Mono", group: "Mono", kind: G },
+  ];
+  const FONT_BY_NAME = Object.fromEntries(FONTS.map((f) => [f.name.toLowerCase(), f]));
+  const TAIL = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const clean = (n) => String(n || "").replace(/[^\w\s-]/g, "").trim();
+  function fontInfo(name) {
+    const n = clean(name) || "Inter";
+    return FONT_BY_NAME[n.toLowerCase()] || { name: n, kind: G }; // anything typed in is tried as a Google Font
+  }
+  function fontFamily(name) {
+    const f = fontInfo(name);
+    if (f.kind === SYS) return `${f.stack}, ${TAIL}`;
+    if (f.kind === LOCAL) return `${f.stack}, "${f.fallback}", ${TAIL}`;
+    return `"${f.name}", ${TAIL}`;
+  }
+  function fontHref(name) {
+    let f = fontInfo(name);
+    if (f.kind === LOCAL) f = fontInfo(f.fallback);
+    if (f.kind === SYS) return null;
+    if (f.kind === FS) return `https://api.fontshare.com/v2/css?f[]=${f.slug}@400,500,600,700&display=swap`;
+    return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(f.name).replace(/%20/g, "+")}:wght@400;500;600;700&display=swap`;
+  }
+  /* Load (or drop) the stylesheet for a font in a document. */
+  function loadFont(name, doc = document, id = "commons-font") {
+    const href = fontHref(name);
+    let link = doc.getElementById(id);
+    if (!href) { link?.remove(); return; }
+    if (!link) { link = doc.createElement("link"); link.id = id; link.rel = "stylesheet"; (doc.head || doc.documentElement).append(link); }
+    if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+  }
+
+  root.CommonsThemes = { THEMES, TOKEN_KEYS, TOKEN_LABELS, resolve, cssVars, canvasSkin, wantsDark, inSchedule, FONTS, fontInfo, fontFamily, fontHref, loadFont };
 })(typeof self !== "undefined" ? self : globalThis);
