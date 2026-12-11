@@ -24,6 +24,13 @@
     return null;
   }
 
+  // Firefox: a content script's own fetch runs with the extension's identity; content.fetch runs as the page,
+  // which is what Canvas expects (its cookies, its origin). Chrome has no `content`, so it uses fetch.
+  const pageFetch = (() => {
+    try { if (typeof content !== "undefined" && content && typeof content.fetch === "function") return content.fetch.bind(content); } catch {}
+    return (...a) => fetch(...a);
+  })();
+
   async function request(path, { method = "GET", body, all = true, fresh = false } = {}) {
     const url = path.startsWith("http") ? path : `${location.origin}/api/v1${path}`;
     const key = method + url;
@@ -36,7 +43,7 @@
       let next = url;
       let first = true;
       while (next) {
-        const res = await fetch(next, {
+        const res = await pageFetch(next, {
           method,
           credentials: "same-origin",
           headers: {

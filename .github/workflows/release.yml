@@ -1,12 +1,18 @@
-name: Build extension zip
+name: Build extension
 
-# Every push to main that touches the extension rebuilds the zip and replaces the "latest" release,
-# so this link always serves the newest build:
-#   https://github.com/<owner>/<repo>/releases/latest/download/Commons-for-Canvas.zip
+# Every push to main that touches the extension rebuilds both packages and replaces the "latest" release,
+# so these links always serve the newest build:
+#   Chrome:  https://github.com/<owner>/<repo>/releases/latest/download/Commons-for-Canvas.zip
+#   Firefox: https://github.com/<owner>/<repo>/releases/latest/download/Commons-for-Canvas-firefox.xpi
+#
+# Firefox signing is optional. Add two repository secrets from https://addons.mozilla.org/developers/addon/api/key/
+#   AMO_JWT_ISSUER, AMO_JWT_SECRET
+# and each build is signed by Mozilla (unlisted, not on the public add-ons site), installs permanently,
+# and updates itself through firefox-updates.json.
 on:
   push:
     branches: [main]
-    paths: ["commons/**", "scripts/build-zip.sh", ".github/workflows/release.yml"]
+    paths: ["commons/**", "scripts/**", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +20,10 @@ permissions:
 
 concurrency:
   group: release
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  REPO_URL: https://github.com/${{ github.repository }}
 
 jobs:
   build:
@@ -22,26 +31,69 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Check the extension loads
         run: |
           node -e "JSON.parse(require('fs').readFileSync('commons/manifest.json','utf8'))"
           find commons -name '*.js' -not -path '*/vendor/*' -print0 | xargs -0 -n1 node --check
 
-      - name: Build zip
+      - name: Build Chrome zip and Firefox xpi
+        env:
+          FIREFOX_BUILD: ${{ github.run_number }}
+          FIREFOX_UPDATE_URL: ${{ env.REPO_URL }}/releases/latest/download/firefox-updates.json
         run: ./scripts/build-zip.sh
+
+      - name: Lint the Firefox build (Mozilla's web-ext)
+        continue-on-error: true
+        run: npx --yes web-ext@8 lint --source-dir dist/firefox --self-hosted --output text
+
+      - name: Sign the Firefox build with Mozilla (when keys are set)
+        id: sign
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "No Mozilla API keys set: publishing the unsigned Firefox build."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          npx --yes web-ext@8 sign --channel unlisted --source-dir dist/firefox --artifacts-dir dist/signed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --approval-timeout 900000
+          cp dist/signed/*.xpi dist/Commons-for-Canvas-firefox.xpi
+          FFV=$(node -p "require('./dist/firefox/manifest.json').version")
+          ID=$(node -p "require('./dist/firefox/manifest.json').browser_specific_settings.gecko.id")
+          node -e '
+            const [id, v, url] = process.argv.slice(1);
+            process.stdout.write(JSON.stringify({ addons: { [id]: { updates: [{ version: v, update_link: url }] } } }, null, 2));
+          ' "$ID" "$FFV" "$REPO_URL/releases/latest/download/Commons-for-Canvas-firefox.xpi" > dist/firefox-updates.json
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
         run: |
           VERSION=$(node -p "require('./commons/manifest.json').version")
+          FFV=$(node -p "require('./dist/firefox/manifest.json').version")
           SHORT=${GITHUB_SHA::7}
+          FILES=(dist/Commons-for-Canvas.zip "dist/Commons-for-Canvas-v${VERSION}.zip" dist/Commons-for-Canvas-firefox.xpi)
+          [ -f dist/firefox-updates.json ] && FILES+=(dist/firefox-updates.json)
+          if [ "$SIGNED" = "true" ]; then
+            FIREFOX_NOTE="**Firefox** (signed by Mozilla, updates itself): click **Commons-for-Canvas-firefox.xpi** and choose **Add**."
+          else
+            FIREFOX_NOTE="**Firefox:** download **Commons-for-Canvas-firefox.xpi**. In regular Firefox open \`about:debugging#/runtime/this-firefox\`, click **Load Temporary Add-on** and pick the file (it stays until Firefox restarts). In Firefox Developer Edition or Nightly, set \`xpinstall.signatures.required\` to false in \`about:config\` and drag the file onto Firefox to install it permanently."
+          fi
+          cat > notes.md <<NOTES
+          Built automatically from ${SHORT} on $(date -u '+%Y-%m-%d %H:%M UTC'). Firefox build ${FFV}.
+
+          **Chrome, Edge, Brave or Arc:** download **Commons-for-Canvas.zip**, unzip it, open \`chrome://extensions\`, turn on Developer mode, click **Load unpacked** and pick the unzipped folder. To update, replace the folder's contents and press ↻ on the extension's card.
+
+          ${FIREFOX_NOTE}
+          NOTES
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/Commons-for-Canvas.zip "dist/Commons-for-Canvas-v${VERSION}.zip" \
-            --target "$GITHUB_SHA" --latest \
-            --title "Commons for Canvas v${VERSION} (build ${SHORT})" \
-            --notes "Built automatically from ${SHORT} on $(date -u '+%Y-%m-%d %H:%M UTC').
-
-          **Install:** download **Commons-for-Canvas.zip**, unzip it, open \`chrome://extensions\`, turn on Developer mode, click **Load unpacked** and pick the unzipped folder.
-
-          **Update:** replace the folder's contents with the new zip's, then press ↻ on the extension's card in \`chrome://extensions\`."
+          gh release create latest "${FILES[@]}" --target "$GITHUB_SHA" --latest \
+            --title "Commons for Canvas v${VERSION} (build ${SHORT})" --notes-file notes.md

@@ -1,8 +1,9 @@
-/* Commons for Canvas — service worker.
+/* Commons for Canvas — background (service worker in Chrome, event page in Firefox).
  * - registers content scripts on self-hosted Canvas domains the student enables
  * - desktop notifications for upcoming work (scheduled from data the Canvas tab sends)
  * - daily theme rotation */
-importScripts("lib/settings.js", "lib/themes.js");
+// Chrome runs this as a service worker; Firefox runs it as a background page with these files listed in its manifest.
+if (typeof importScripts === "function") importScripts("lib/settings.js", "lib/themes.js");
 
 const SCRIPT_FILES = chrome.runtime.getManifest().content_scripts[0].js;
 
