@@ -104,25 +104,47 @@ h1 a,h2 a,h3 a,.ig-title,.ic-item-row a,.ic-announcement-row a,[class*="css-"] h
 ::-webkit-scrollbar-thumb{background:var(--cm-line);border-radius:6px;border:2px solid var(--cm-bg);}
 ::selection{background:color-mix(in oklab,var(--cm-accent) 25%,transparent);}
 .user_content iframe,.tool_content_wrapper iframe{background:#fff;}
-/* calendar */
-#calendar-app,.fc,.fc-view,.fc-view-container,.fc-head,.fc-body,.fc-row,.fc-bg,.fc-bg td,.fc-content-skeleton,.fc-widget-header,.fc-widget-content,.fc-day,.fc-day-top,.fc-head-container,
-#right-side .rs-section,#calendar-list-holder,#other-calendars-list-holder,#undated-events,.calendar-header,.header-bar,.ic-Layout-contentMain .header-bar,#calendar_header,.agenda-wrapper,.agenda-container,.agenda-day,.agenda-event__item{background-color:transparent!important;border-color:var(--cm-line)!important;color:var(--cm-ink)!important;}
-.fc-day-header,.fc-widget-header th,thead.fc-head th{background:var(--cm-raised)!important;color:var(--cm-muted)!important;border-color:var(--cm-line)!important;font-weight:500!important;}
-.fc td,.fc th,.fc-row .fc-content-skeleton td,.fc-unthemed td,.fc-unthemed th,.fc-unthemed thead,.fc-unthemed tbody,.fc-divider{border-color:var(--cm-line)!important;}
-.fc-day.fc-today,.fc-unthemed td.fc-today,.fc-today{background:color-mix(in oklab,var(--cm-accent) 12%,transparent)!important;}
-.fc-day-number,.fc-day-top .fc-day-number{color:var(--cm-ink2)!important;}
-.fc-other-month .fc-day-number,.fc-other-month{opacity:.55;}
-.fc-event,.fc-event .fc-content,a.fc-event{background-color:var(--cm-surface)!important;color:var(--cm-ink)!important;}
-.fc-event .fc-title,.fc-event .fc-time{color:inherit!important;}
-#minical .fc-day-number,.mini_calendar td{color:var(--cm-ink)!important;}
-#minical .fc-today .fc-day-number,#minical td.fc-today{background:var(--cm-accent)!important;color:var(--cm-accentInk)!important;border-radius:99px;}
-.calendar_view_buttons .btn.active,.calendar_view_buttons .btn[aria-selected="true"]{background:var(--cm-raised)!important;}
-/* dark repaint (tagged by the content script from what actually renders light) */
-html.commons-darkfix [data-cm-bg="1"]{background-color:var(--cm-surface)!important;}
-html.commons-darkfix [data-cm-bg="2"]{background-color:var(--cm-raised)!important;}
-html.commons-darkfix [data-cm-ink="1"]{color:var(--cm-ink)!important;}
-html.commons-darkfix [data-cm-ink="2"]{color:var(--cm-muted)!important;}
-html.commons-darkfix [data-cm-line]{border-color:var(--cm-line)!important;}
+/* calendar (Canvas uses FullCalendar plus its own gradients and !important rules) */
+#calendar-app,.fc,.fc-view,.fc-view-container,.fc-head,.fc-body,.fc-row,.fc-bg,.fc-bg td,.fc-bg table,.fc-content-skeleton,.fc-content-skeleton td,.fc-widget-content,.fc-day,.fc-day-top,.fc-head-container,.fc-day-grid,.fc-scroller,
+#calendar-list-holder,#other-calendars-list-holder,#undated-events,.calendar_header,.header-bar,#calendar_header,.agenda-wrapper,.agenda-container,.agenda-day,.agenda-event__item,
+#right-side .rs-section,#right-side .accordion,#right-side .ui-accordion-content,#right-side .context_list,#right-side .context_list li,#right-side .context-list-toggle-box{background-color:transparent!important;background-image:none!important;border-color:var(--cm-line)!important;}
+.fc-unthemed th,.fc-unthemed td,.fc-unthemed thead,.fc-unthemed tbody,.fc-unthemed .fc-divider,.fc-unthemed .fc-row,.fc-unthemed .fc-content,.fc-unthemed .fc-popover,.fc td,.fc th{border-color:var(--cm-line)!important;}
+.fc-day-header,.fc-widget-header,.fc-widget-header th,thead.fc-head th{background:var(--cm-surface)!important;color:var(--cm-muted)!important;border-color:var(--cm-line)!important;font-weight:500!important;font-size:12px!important;letter-spacing:.04em;}
+.fc-unthemed td.fc-today,.fc-day.fc-today,.fc-bg td.fc-today{background:color-mix(in oklab,var(--cm-accent) 10%,transparent)!important;}
+.fc-day-number,.fc-day-top .fc-day-number{color:var(--cm-ink2)!important;opacity:1!important;}
+.fc-day-top.fc-today .fc-day-number{color:var(--cm-accent)!important;font-weight:700!important;}
+.fc-other-month .fc-day-number,.fc-day-top.fc-other-month{opacity:.45!important;}
+.fc-event,a.fc-event,.fc-day-grid-event{background-color:color-mix(in oklab,var(--cm-surface) 85%,transparent)!important;color:var(--cm-ink)!important;border-radius:6px!important;}
+.fc-event .fc-content,.fc-event .fc-title,.fc-event .fc-time{color:inherit!important;background:transparent!important;}
+.fc-event:hover{background-color:var(--cm-raised)!important;}
+.fc-popover,.fc-popover .fc-header{background:var(--cm-surface)!important;color:var(--cm-ink)!important;border-color:var(--cm-line)!important;}
+/* header buttons: Today, arrows, Week / Month / Agenda, + */
+.fc-button,.fc-state-default,.calendar_header .btn,.calendar_view_buttons .btn,.calendar_header button,.header-bar .btn{background:var(--cm-surface)!important;background-image:none!important;color:var(--cm-ink)!important;border:1px solid var(--cm-line)!important;box-shadow:none!important;text-shadow:none!important;}
+.fc-state-active,.fc-state-down,.calendar_view_buttons .btn.active,.calendar_view_buttons .btn[aria-pressed="true"],.calendar_view_buttons .btn[aria-selected="true"]{background:var(--cm-raised)!important;color:var(--cm-ink)!important;font-weight:600!important;}
+.fc-button:hover,.calendar_header .btn:hover{background:var(--cm-raised)!important;}
+.calendar_header .navigation_title,.calendar_header h2,.calendar_header .navigation_title-text{color:var(--cm-ink)!important;text-decoration:none!important;font-weight:600!important;}
+/* mini calendar */
+#minical,#minical .fc-widget-content,#minical .fc-other-month,#minical .fc-header,#minical td,#minical th,#minical table{background:transparent!important;background-image:none!important;text-shadow:none!important;border-color:transparent!important;box-shadow:none!important;}
+#minical .fc-toolbar,#minical .fc-header-toolbar{background:transparent!important;color:var(--cm-ink)!important;}
+#minical .fc-toolbar h2,#minical .fc-header h2{color:var(--cm-ink)!important;}
+#minical .fc-day-number,#minical td{color:var(--cm-ink2)!important;}
+#minical .fc-other-month .fc-day-number,#minical .fc-other-month{color:var(--cm-muted)!important;opacity:.6!important;}
+#minical .fc-today,#minical td.fc-today .fc-day-number,#minical .fc-today .fc-day-number{color:var(--cm-accent)!important;font-weight:700!important;}
+#minical .fc-state-highlight,#minical td.fc-today{background:color-mix(in oklab,var(--cm-accent) 14%,transparent)!important;border-radius:6px!important;}
+#minical .slot-available{background:var(--cm-raised)!important;color:var(--cm-accent)!important;}
+#minical .event .fc-day-content{border-color:transparent var(--cm-accent) var(--cm-accent) transparent!important;}
+/* calendar list in the right sidebar */
+#right-side .context_list .context-list-toggle-box,#right-side .context_list li:hover{background:transparent!important;}
+#right-side .context_list li{color:var(--cm-ink)!important;}
+#right-side .context_list .calendar-color,#right-side .context-list-toggle-box .group_color{border-color:transparent!important;}
+#right-side .accordion-head,#right-side .element_toggler,#right-side h2,#right-side .rs-section h2{color:var(--cm-muted)!important;background:transparent!important;border-color:var(--cm-line)!important;}
+/* dark repaint (tagged by the content script from what actually renders light; ids in :not() outrank Canvas's !important rules) */
+html.commons-darkfix [data-cm-bg="1"]:not(#_cm_):not(#_cm_){background-color:var(--cm-surface)!important;background-image:none!important;}
+html.commons-darkfix [data-cm-bg="2"]:not(#_cm_):not(#_cm_){background-color:var(--cm-raised)!important;background-image:none!important;}
+html.commons-darkfix [data-cm-ink="1"]:not(#_cm_):not(#_cm_){color:var(--cm-ink)!important;}
+html.commons-darkfix [data-cm-ink="2"]:not(#_cm_):not(#_cm_){color:var(--cm-muted)!important;}
+html.commons-darkfix [data-cm-line]:not(#_cm_):not(#_cm_){border-color:var(--cm-line)!important;}
+html.commons-darkfix [data-cm-shadow]:not(#_cm_):not(#_cm_){text-shadow:none!important;}
 html.commons-darkfix body,html.commons-darkfix #application,html.commons-darkfix #wrapper,html.commons-darkfix #main,html.commons-darkfix #content{background-color:var(--cm-bg)!important;}
 html.commons-darkfix input::placeholder,html.commons-darkfix textarea::placeholder{color:var(--cm-muted)!important;}
 `;

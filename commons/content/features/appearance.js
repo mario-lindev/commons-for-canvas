@@ -27,8 +27,8 @@
   // Canvas has hundreds of white surfaces (calendar cells, InstUI views, inline styles in course pages).
   // Rather than chase every selector, look at what actually renders light and tag it.
   const SKIP = new Set(["IMG", "VIDEO", "CANVAS", "IFRAME", "svg", "SVG", "PICTURE", "SOURCE", "SCRIPT", "STYLE", "LINK", "META", "BR", "HR", "OPTION"]);
-  const seen = new WeakSet();
-  let darkOn = false, mo = null, pending = [], scanTimer = 0;
+  let seen = new WeakSet();
+  let darkOn = false, mo = null, headMo = null, pending = [], scanTimer = 0, rescanTimer = 0, laterTimers = [];
   function rgb(str) {
     const m = str && str.match(/rgba?\(([^)]+)\)/);
     if (!m) return null;
@@ -42,12 +42,24 @@
     seen.add(el);
     const cs = getComputedStyle(el);
     const bg = rgb(cs.backgroundColor);
-    let lightBg = false;
-    if (bg && bg.a > 0.4 && (cs.backgroundImage === "none" || cs.backgroundImage.startsWith("linear"))) {
-      const L = lum(bg), C = chroma(bg);
-      if (L > 0.9 && (C < 40 || L > 0.96)) { el.dataset.cmBg = "1"; lightBg = true; }
-      else if (L > 0.78 && C < 30) { el.dataset.cmBg = "2"; lightBg = true; }
+    const img = cs.backgroundImage;
+    const isLight = (c) => c.a < 0.4 || (lum(c) > 0.78 && chroma(c) < 40);
+    let lightBg = false, level = 0;
+    if (img === "none" || (img.includes("gradient") && !img.includes("url("))) {
+      if (bg && bg.a > 0.4) {
+        const L = lum(bg), C = chroma(bg);
+        if (L > 0.9 && (C < 40 || L > 0.96)) level = 1;
+        else if (L > 0.78 && C < 30) level = 2;
+      }
+      // Canvas paints the mini calendar and buttons with light gradients, which sit on top of any background colour.
+      if (img !== "none") {
+        const stops = (img.match(/rgba?\([^)]+\)/g) || []).map(rgb).filter(Boolean);
+        if (stops.length && stops.every(isLight) && stops.some((c) => c.a >= 0.4)) level = level || (stops.every((c) => c.a < 0.4 || lum(c) > 0.9) ? 1 : 2);
+        else if (stops.length) level = 0; // a real coloured gradient: leave it
+      }
+      if (level) { el.dataset.cmBg = String(level); lightBg = true; }
     }
+    if (lightBg || cs.textShadow !== "none") el.dataset.cmShadow = "1";
     const fg = rgb(cs.color);
     if (fg && chroma(fg) < 60 && (lightBg || !bg || bg.a < 0.4)) {
       const L = lum(fg);
@@ -73,11 +85,26 @@
     clearTimeout(scanTimer);
     scanTimer = setTimeout(() => { const r = pending; pending = []; scan(r); }, 60);
   }
+  // Canvas loads page CSS late (the calendar's stylesheet arrives after the page), so look again once styles land.
+  function rescanAll() {
+    clearTimeout(rescanTimer);
+    rescanTimer = setTimeout(() => { if (!darkOn) return; seen = new WeakSet(); queue([document.body]); }, 120);
+  }
   function startDarkFix() {
     if (darkOn || !document.body) return;
     darkOn = true;
     document.documentElement.classList.add("commons-darkfix");
     queue([document.body]);
+    if (document.readyState !== "complete") window.addEventListener("load", rescanAll, { once: true });
+    laterTimers = [800, 2500, 6000].map((ms) => setTimeout(rescanAll, ms));
+    document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => { if (!l.sheet) l.addEventListener("load", rescanAll, { once: true }); });
+    headMo = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) {
+        if (n.tagName === "STYLE" && !String(n.id).startsWith("commons")) rescanAll();
+        else if (n.tagName === "LINK" && /stylesheet/.test(n.rel)) n.addEventListener("load", rescanAll, { once: true });
+      }
+    });
+    headMo.observe(document.head || document.documentElement, { childList: true });
     mo = new MutationObserver((muts) => {
       const add = [];
       for (const m of muts) {
@@ -91,9 +118,10 @@
   function stopDarkFix() {
     if (!darkOn) return;
     darkOn = false;
-    mo?.disconnect(); mo = null; clearTimeout(scanTimer); pending = [];
+    mo?.disconnect(); mo = null; headMo?.disconnect(); headMo = null; clearTimeout(scanTimer); clearTimeout(rescanTimer); laterTimers.forEach(clearTimeout); pending = [];
     document.documentElement.classList.remove("commons-darkfix");
-    document.querySelectorAll("[data-cm-bg],[data-cm-ink],[data-cm-line]").forEach((el) => { delete el.dataset.cmBg; delete el.dataset.cmInk; delete el.dataset.cmLine; seen.delete(el); });
+    document.querySelectorAll("[data-cm-bg],[data-cm-ink],[data-cm-line],[data-cm-shadow]").forEach((el) => { delete el.dataset.cmBg; delete el.dataset.cmInk; delete el.dataset.cmLine; delete el.dataset.cmShadow; });
+    seen = new WeakSet();
   }
   window.addEventListener("commons:theme", (e) => {
     const dark = e.detail?.mode === "dark";
